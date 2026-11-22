@@ -1,0 +1,47 @@
+---
+name: mockup
+description: Mock up UI/UX as throwaway static HTML variants that subagents build and you serve on localhost. Use when asked to mock up a page, component or flow, or to compare design variants.
+---
+
+# Mockup
+
+A mockup is throwaway static HTML the owner opens in a browser to choose a design before any real code changes. Two phases with the owner between them: plan in chat, then build with subagents and serve.
+
+Mockups live in `<scratch>/mockups/<slug>/`, where `<scratch>` is the repo's gitignored `out/`, or `/tmp` when it has none.
+
+## 1. Plan
+
+Discuss in chat only. Recommend, then wait for the owner's go on:
+
+- **Subject**: the page, component or flow, and the states worth seeing (empty, loading, error, long content, phone width).
+- **Variants**: how many, and each one's direction in a line. Directions differ in structure (list vs grid, inline vs modal, pane vs page), beyond styling. One variant suits an owner who already knows what they want.
+- **Layout**: _stack_ for a component (every variant on one page, labeled, top to bottom); _switcher_ for a full page (one variant at a time, a bar to flip between them).
+
+Done when the owner has agreed to subject, variants with their directions, and layout.
+
+## 2. Build
+
+1. Write `<slug>/PLAN.md`, the shared context every subagent reads and only you write:
+   - **Subject** and **States**, from the plan.
+   - **Layout**: stack or switcher.
+   - **Fidelity**: the app files that carry its look (theme tokens, fonts, the surrounding chrome, the components beside the subject), found once by you so no subagent hunts for them.
+   - **Variants**: letter, direction and file (`variant-<letter>.html`) for each.
+   - **Rounds**: empty until the first revision.
+2. Dispatch one subagent per variant, in parallel, each briefed with:
+   - Goal: read `PLAN.md` at its absolute path, then mock up variant X, distinct from the other variants' directions, so the owner can compare and pick one.
+   - Output: exactly one self-contained HTML file at its absolute path: inline CSS and JS, no build step, every other file untouched.
+   - Fidelity: the real app's look, from the plan's Fidelity files, with the surrounding chrome drawn in, so the comparison is about design rather than polish. Content is realistic, in the project's domain terms.
+   - States: every state the plan lists, reachable in-page through toggles or sections, each named in its report with how to reach it.
+3. While they work, copy [`shell.html`](shell.html) to `<slug>/index.html` and fill its `<title>`, `LAYOUT` and `VARIANTS`.
+4. Serve `<scratch>/mockups/` on port 8765, unless a previous round already does: `nohup python3 -m http.server 8765 --bind 127.0.0.1 --directory <scratch>/mockups >/dev/null 2>&1 & echo $! > <scratch>/mockups/.server.pid`. Its directory listing is the index of every mockup. When 8765 is taken by another directory (the slug 404s), take the next free port.
+5. Done when every variant file answers 200 over HTTP and reaches every state in the plan: check each report against `PLAN.md`, and the file where a report is unclear. Hand the owner `http://127.0.0.1:8765/<slug>/` with one line per variant.
+
+## Revise
+
+Each round of feedback is first a dated entry under **Rounds** in `PLAN.md`: what changes, in which variants. Then it goes to the subagent that wrote the variant; when that subagent is gone, a fresh one reads `PLAN.md` and edits the file. Edit in place; when the owner wants old and new side by side, write `variant-<letter>2.html` and add it to **Variants** and `VARIANTS`. Hand back the URL after each round.
+
+Screenshots only on request: a subagent shoots each variant with Playwright at desktop and phone widths, light and dark, into `<slug>/shots/`.
+
+## Stop
+
+When the owner picks a variant, record the pick and its final file as the last entry under **Rounds**, so an implementation plan can point at `PLAN.md`. When the owner is done: `kill $(cat <scratch>/mockups/.server.pid) && rm <scratch>/mockups/.server.pid`. The files stay for later reference.

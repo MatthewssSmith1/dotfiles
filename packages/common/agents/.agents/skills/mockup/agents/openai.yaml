@@ -1,0 +1,3 @@
+interface:
+  display_name: "Mockup"
+  short_description: "Mock up UI variants as static HTML served on localhost"

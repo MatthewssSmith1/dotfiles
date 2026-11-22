@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup</title>
+<style>
+  :root { color-scheme: light dark; --bar: #f4f4f5; --fg: #18181b; --line: #d4d4d8; --on: #18181b; --on-fg: #fff; }
+  @media (prefers-color-scheme: dark) { :root { --bar: #18181b; --fg: #fafafa; --line: #3f3f46; --on: #fafafa; --on-fg: #18181b; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, sans-serif; color: var(--fg); background: var(--bar); }
+  body.switcher { display: flex; flex-direction: column; height: 100vh; }
+  nav { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 12px; background: var(--bar); border-bottom: 1px solid var(--line); }
+  nav button { font: inherit; color: inherit; background: none; border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  nav button[aria-pressed="true"] { background: var(--on); color: var(--on-fg); border-color: var(--on); }
+  nav .hint { margin-left: auto; opacity: .6; }
+  iframe { display: block; width: 100%; border: 0; }
+  body.switcher iframe { flex: 1; }
+  section { padding: 16px 12px; border-bottom: 1px solid var(--line); }
+  section h2 { margin: 0 0 8px; font-size: 13px; }
+</style>
+</head>
+<body>
+<script>
+const LAYOUT = "switcher"; // "stack" for a component, "switcher" for a full page
+const VARIANTS = [
+  { file: "variant-a.html", label: "A: <direction>" },
+  { file: "variant-b.html", label: "B: <direction>" },
+];
+
+document.body.className = LAYOUT;
+const nav = document.createElement("nav");
+const title = document.createElement("strong");
+title.textContent = document.title;
+nav.append(title);
+document.body.append(nav);
+
+if (LAYOUT === "stack") {
+  for (const v of VARIANTS) {
+    const section = document.createElement("section");
+    const heading = document.createElement("h2");
+    heading.textContent = v.label;
+    const frame = document.createElement("iframe");
+    frame.src = v.file;
+    frame.onload = () => {
+      const root = frame.contentDocument.documentElement;
+      // scrollHeight never drops below the frame's own height, so a short variant
+      // would keep the default 150px; use the page's height unless content overflows.
+      const fit = () => {
+        const h = root.scrollHeight > root.clientHeight ? root.scrollHeight : root.offsetHeight;
+        frame.style.height = h + "px";
+      };
+      new ResizeObserver(fit).observe(root);
+      fit();
+    };
+    section.append(heading, frame);
+    document.body.append(section);
+  }
+} else {
+  const frame = document.createElement("iframe");
+  let current = 0;
+  const buttons = VARIANTS.map((v, i) => {
+    const b = document.createElement("button");
+    b.textContent = v.label;
+    b.onclick = () => show(i);
+    nav.append(b);
+    return b;
+  });
+  const hint = document.createElement("span");
+  hint.className = "hint";
+  hint.textContent = "← → or 1–9";
+  nav.append(hint);
+  document.body.append(frame);
+
+  function show(i) {
+    current = (i + VARIANTS.length) % VARIANTS.length;
+    frame.src = VARIANTS[current].file;
+    buttons.forEach((b, j) => b.setAttribute("aria-pressed", String(j === current)));
+    history.replaceState(null, "", "#" + (current + 1));
+  }
+
+  addEventListener("keydown", (e) => {
+    if (e.key === "ArrowRight") show(current + 1);
+    else if (e.key === "ArrowLeft") show(current - 1);
+    else if (/^[1-9]$/.test(e.key) && Number(e.key) <= VARIANTS.length) show(Number(e.key) - 1);
+  });
+  show((parseInt(location.hash.slice(1), 10) || 1) - 1);
+}
+</script>
+</body>
+</html>

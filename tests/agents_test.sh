@@ -14,6 +14,7 @@ readonly MANAGED_SKILLS=(
   discuss
   grilling
   handoff
+  mockup
   retro
   setup-repo-skills
   writing-for-agents
@@ -25,6 +26,9 @@ readonly MANAGED_SKILL_FILES=(
   grilling/agents/openai.yaml
   handoff/SKILL.md
   handoff/agents/openai.yaml
+  mockup/SKILL.md
+  mockup/agents/openai.yaml
+  mockup/shell.html
   retro/SKILL.md
   retro/agents/openai.yaml
   setup-repo-skills/SKILL.md
