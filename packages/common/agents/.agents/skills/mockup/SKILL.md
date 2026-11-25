@@ -14,27 +14,29 @@ Mockups live in `<scratch>/mockups/<slug>/`, where `<scratch>` is the repo's git
 Discuss in chat only. Recommend, then wait for the owner's go on:
 
 - **Subject**: the page, component or flow, and the states worth seeing (empty, loading, error, long content, phone width).
+- **Unchanged**: the regions the mockup shows but leaves as they are (neighbouring panes, lists, timelines), if any. They become placeholders, so only the subject differs between variants.
 - **Variants**: how many, and each one's direction in a line. Directions differ in structure (list vs grid, inline vs modal, pane vs page), beyond styling. One variant suits an owner who already knows what they want.
 - **Layout**: _stack_ for a component (every variant on one page, labeled, top to bottom); _switcher_ for a full page (one variant at a time, a bar to flip between them).
 
-Done when the owner has agreed to subject, variants with their directions, and layout.
+Done when the owner has agreed to subject, unchanged regions, variants with their directions, and layout.
 
 ## 2. Build
 
 1. Write `<slug>/PLAN.md`, the shared context every subagent reads and only you write:
    - **Subject** and **States**, from the plan.
    - **Layout**: stack or switcher.
-   - **Fidelity**: the app files that carry its look (theme tokens, fonts, the surrounding chrome, the components beside the subject), found once by you so no subagent hunts for them.
+   - **Fidelity**: the app files that carry its look (theme tokens, fonts, the chrome the subject sits in or touches, such as the header row a tab strip lines up with), found once by you so no subagent hunts for them.
+   - **Unchanged**: each region from the plan with its real size, position and label (`Script pane · unchanged`), at phone width too when States include it.
    - **Variants**: letter, direction and file (`variant-<letter>.html`) for each.
    - **Rounds**: empty until the first revision.
 2. Dispatch one subagent per variant, in parallel, each briefed with:
    - Goal: read `PLAN.md` at its absolute path, then mock up variant X, distinct from the other variants' directions, so the owner can compare and pick one.
    - Output: exactly one self-contained HTML file at its absolute path: inline CSS and JS, no build step, every other file untouched.
-   - Fidelity: the real app's look, from the plan's Fidelity files, with the surrounding chrome drawn in, so the comparison is about design rather than polish. Content is realistic, in the project's domain terms.
+   - Fidelity: the real app's look, from the plan's Fidelity files, so the comparison is about design rather than polish. Content is realistic, in the project's domain terms. Each Unchanged region is a placeholder at its real size and position: the theme's muted surface, a dashed border, its label centred, nothing else.
    - States: every state the plan lists, reachable in-page through toggles or sections, each named in its report with how to reach it.
 3. While they work, copy [`shell.html`](shell.html) to `<slug>/index.html` and fill its `<title>`, `LAYOUT` and `VARIANTS`.
 4. Serve `<scratch>/mockups/` on port 8765, unless a previous round already does: `nohup python3 -m http.server 8765 --bind 127.0.0.1 --directory <scratch>/mockups >/dev/null 2>&1 & echo $! > <scratch>/mockups/.server.pid`. Its directory listing is the index of every mockup. When 8765 is taken by another directory (the slug 404s), take the next free port.
-5. Done when every variant file answers 200 over HTTP and reaches every state in the plan: check each report against `PLAN.md`, and the file where a report is unclear. Hand the owner `http://127.0.0.1:8765/<slug>/` with one line per variant.
+5. Done when every variant file answers 200 over HTTP, reaches every state in the plan, and draws each Unchanged region as its placeholder (its label is in every file): check each report against `PLAN.md`, and the file where a report is unclear. Hand the owner `http://127.0.0.1:8765/<slug>/` with one line per variant.
 
 ## Revise
 
