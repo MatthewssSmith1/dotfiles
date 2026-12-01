@@ -77,9 +77,9 @@
             {"id": "high", "settings": {"reasoningEffort": "high"}}
           ]
         },
-        "gemini-group/gemini-4-argon": {
-          "name": "Gemini 4 Argon",
-          "limit": {"context": 1048576, "output": 32768},
+        "gemini-group/gemini-4-neon": {
+          "name": "Gemini 4 Neon",
+          "limit": {"context": 1048576, "output": 65536},
           "settings": {"reasoningEffort": "medium"},
           "variants": [
             {"id": "none", "settings": {"reasoningEffort": "none"}},
@@ -88,8 +88,8 @@
             {"id": "high", "settings": {"reasoningEffort": "high"}}
           ]
         },
-        "openai-group/gpt-6-astra": {
-          "name": "GPT-6 Astra",
+        "openai-group/gpt-6.2-astra": {
+          "name": "GPT-6.2 Astra",
           "limit": {"context": 1050000, "input": 922000, "output": 128000},
           "settings": {"reasoningEffort": "medium"},
           "variants": [
@@ -99,8 +99,8 @@
             {"id": "high", "settings": {"reasoningEffort": "high"}}
           ]
         },
-        "openai-group/gpt-6.1-sol": {
-          "name": "GPT-6.1 Sol",
+        "openai-group/gpt-6.2-sol": {
+          "name": "GPT-6.2 Sol",
           "limit": {"context": 1050000, "input": 922000, "output": 128000},
           "settings": {"reasoningEffort": "medium"},
           "variants": [
@@ -134,7 +134,7 @@
     "review": {
       "description": "Code reviewer. Use for reviewing changes, diffs, or plans; read-only.",
       "mode": "subagent",
-      "model": "truefoundry-gateway/openai-group/gpt-6.1-sol#high",
+      "model": "truefoundry-gateway/openai-group/gpt-6.2-sol#high",
       "permissions": [
         {"action": "*", "resource": "*", "effect": "deny"},
         {"action": "read", "resource": "*", "effect": "allow"},

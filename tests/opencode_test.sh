@@ -84,7 +84,7 @@ jq -e -s '
   $work.agents.compaction.model == "truefoundry-gateway/claude-group/claude-sonnet-5-5#medium" and
   $work.agents.title.model == "truefoundry-gateway/claude-group/claude-haiku-5-5#low" and
   $work.agents.posthog.model == "truefoundry-gateway/claude-group/claude-sonnet-5-5#medium" and
-  $work.agents.review.model == "truefoundry-gateway/openai-group/gpt-6.1-sol#high" and
+  $work.agents.review.model == "truefoundry-gateway/openai-group/gpt-6.2-sol#high" and
   $work.agents.review.mode == "subagent" and
   ($work.agents.review.system | type == "string" and length > 0) and
   $work.agents.review.permissions[0] == {"action":"*","resource":"*","effect":"deny"} and
@@ -110,9 +110,9 @@ jq -e -s '
     "claude-group/claude-haiku-5-5",
     "claude-group/claude-opus-5-5",
     "claude-group/claude-sonnet-5-5",
-    "gemini-group/gemini-4-argon",
-    "openai-group/gpt-6-astra",
-    "openai-group/gpt-6.1-sol"
+    "gemini-group/gemini-4-neon",
+    "openai-group/gpt-6.2-astra",
+    "openai-group/gpt-6.2-sol"
   ] and
   ([$work.providers["truefoundry-gateway"].models[] | select(has("variants")) |
     .settings == {"reasoningEffort":"medium"} and
@@ -127,8 +127,8 @@ jq -e -s '
       .value.limit == {"context":1000000,"output":128000} and .value.compatibility == {"cacheFormat":"anthropic"}
     elif (.key | startswith("openai-group/")) then
       .value.limit == {"context":1050000,"input":922000,"output":128000} and (.value | has("compatibility") | not)
-    elif .key == "gemini-group/gemini-4-argon" then
-      .value.limit == {"context":1048576,"output":32768} and (.value | has("compatibility") | not)
+    elif .key == "gemini-group/gemini-4-neon" then
+      .value.limit == {"context":1048576,"output":65536} and (.value | has("compatibility") | not)
     else false end] | all)
 ' "$personal_profile" "$work_profile" >/dev/null || fail 'work OpenCode TrueFoundry-only profile drifted'
 for profile in "$personal_profile" "$work_profile"; do

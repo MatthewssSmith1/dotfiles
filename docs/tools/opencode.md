@@ -79,16 +79,19 @@ forces a primary model. Both use **Build: blue** (`#7aa2f7`) and **Plan: orange*
 - `general`, `explore`, `compaction`: GPT-6.1 Sol Fast, medium.
 - `posthog`: GPT-6.1 Sol, low; `title`: GPT-6 Luna, low.
 
+Personal stays on GPT-6.1: as of 2026-12-01, ChatGPT OAuth in OpenCode rejects GPT-6.2
+(`model_not_found`), while Codex 0.172 accepts it. Retry before bumping.
+
 **Work routes every model through TrueFoundry.** It declares the reviewed gateway
 catalog via `aisdk:@ai-sdk/openai-compatible`, reads `TFY_API_KEY`, and native
 provider policies deny every other provider, including ChatGPT OAuth. Catalog:
-Claude Fable 5.2 and Haiku, Opus, and Sonnet 5.5 (`claude-group/`), Gemini 4 Argon
-(`gemini-group/`), and GPT-6 Astra and GPT-6.1 Sol (`openai-group/`). All default to
+Claude Fable 5.2 and Haiku, Opus, and Sonnet 5.5 (`claude-group/`), Gemini 4 Neon
+(`gemini-group/`), and GPT-6.2 Astra and GPT-6.2 Sol (`openai-group/`). All default to
 medium effort with none/low/medium/high variants.
 
 Gateway models are not in OpenCode's catalog, so they would fall back to 200k context and
 32k output; each declares an explicit `limit` with the vendor maxima from models.dev:
-Claude 1,000,000/128,000, GPT 1,050,000 (922,000 input)/128,000, Argon 1,048,576/32,768.
+Claude 1,000,000/128,000, GPT 1,050,000 (922,000 input)/128,000, Neon 1,048,576/65,536.
 Lower `limit.context` if the gateway rejects long requests. Claude models set
 `compatibility.cacheFormat: "anthropic"` because the OpenAI-compatible adapter otherwise
 sends no prompt-cache markers.
@@ -98,11 +101,14 @@ the parent may pass `model` on a `subagent` call to run any catalog model. Defau
 
 - `general`: Claude Opus 5.5, medium; `explore`, `compaction`, `posthog`: Claude Sonnet 5.5, medium.
 - `title`: Claude Haiku 5.5, low.
-- `review` (work only): GPT-6.1 Sol, high. A deny-by-default allow-list grants read, grep,
+- `review` (work only): GPT-6.2 Sol, high. A deny-by-default allow-list grants read, grep,
   glob, skill, and only `git diff`/`log`/`show`/`status` in the shell; no edits, web, or
   nested subagents. Its prompt returns a verdict, severity-ordered findings, and unverified areas.
 
 Validate real gateway requests on the work host before relying on the profile.
+
+Headless `opencode-work run` dispatches from Claude go through the Claude-only `delegate`
+skill; see [Agents](agents.md#pstack-and-delegate).
 
 The built-in `opencode.config.compatibility` plugin is disabled to avoid automatic
 Claude Code/agents compatibility scanning. Shared skills are explicitly discovered
