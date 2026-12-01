@@ -10,13 +10,13 @@ The `agents` area deploys one shared personal package on every profile. It owns 
 ~/.claude/skills/<universal> -> ../../.agents/skills/<universal>
 ```
 
-Agents also owns `~/.config/dotfiles/claude/{personal,work}.json`, `~/.local/bin/claude-dotfiles`, and the `claude-personal`/`claude-work` launchers described below.
+Agents also owns `~/.config/dotfiles/claude/{personal,work}.json`, `~/.local/bin/claude-dotfiles`, the `claude-personal`/`claude-work` launchers described below, and the pstack model rule `~/.claude/rules/pstack-models.md`.
 
 OpenCode configuration is independently owned only when the optional `opencode` area is applied; see [OpenCode](opencode.md). OpenCode plugins, credentials, sessions, generated state, other Claude configuration (including `~/.claude/settings.json`), synced Claude skills, unrelated skills, and the rest of `~/.codex/` (including `config.toml`) remain host-owned. Managed skill names are whole-directory boundaries: an unmanaged same-name directory or an extra entry refuses before mutation. Universal skill names are also exact Claude aliases and cannot overlap Claude-only skill names. Other skill names coexist as external directories or symlinks and survive apply, check, reapply, and removal. In particular, the Omarchy-native `omarchy` and `diagnose-crash` skill symlinks remain native-owned.
 
 ## Claude Code Settings
 
-The minimal, repository-owned personal overlay sets `autoMemoryEnabled` to `false` and empties `attribution.commit` and `attribution.pr`, so Claude adds no co-author trailer to commits and no generated-by footer to pull requests. The work overlay is the personal overlay plus TrueFoundry routing (below). The launcher passes the selected overlay through `--settings`, merging it above normal user/project settings; organization-managed settings retain higher precedence. Plugins, credentials, and writable user preferences stay host-owned.
+The minimal, repository-owned personal overlay sets `autoMemoryEnabled` to `false` and empties `attribution.commit` and `attribution.pr`, so Claude adds no co-author trailer to commits and no generated-by footer to pull requests. Each overlay also sets `DOTFILES_CLAUDE_PROFILE` (`personal` or `work`) in the session environment, so skills can tell which profile launched the session; it is unset in IDE/Desktop launches, which skills treat as personal. The work overlay is the personal overlay plus TrueFoundry routing (below). The launcher passes the selected overlay through `--settings`, merging it above normal user/project settings; organization-managed settings retain higher precedence. Plugins, credentials, and writable user preferences stay host-owned.
 
 ```text
 claude                        -> managed interactive Bash dispatch by agent-profile
@@ -41,9 +41,24 @@ Apply and removal retire the exact link left by the earlier single `settings.jso
 
 ## Personal Skills
 
-The globally deployed universal inventory is `discuss`, `grilling`, `handoff`, `mockup`, `retro`, `writing-for-agents`, and `setup-repo-skills`; Claude sees the same directories through exact aliases. The Claude-only inventory is `codex-subagent`, with its companion reference `parallel-worktrees.md`; `codex-subagent` invokes Codex through the package-owned `subagent` profile (`~/.codex/subagent.config.toml`). Their complete contents live in [`packages/common/agents`](../../packages/common/agents) and change through normal Git review. The repository-local `applying-dotfiles` and `updating-dependencies` skills remain project-scoped.
+The globally deployed universal inventory is `discuss`, `grilling`, `handoff`, `mockup`, `retro`, `writing-for-agents`, and `setup-repo-skills`; Claude sees the same directories through exact aliases. The Claude-only inventory is `delegate`, with its references `codex.md`, `opencode.md`, and `parallel-worktrees.md`; see [pstack and delegate](#pstack-and-delegate). Their complete contents live in [`packages/common/agents`](../../packages/common/agents) and change through normal Git review. The repository-local `applying-dotfiles` and `updating-dependencies` skills remain project-scoped.
 
 [`scripts/agent-skills`](../../scripts/agent-skills) verifies the package inventory, skill frontmatter, regular-file structure, and file modes offline. It does not use a separate lock or schema and does not fetch or update skills.
+
+## pstack and delegate
+
+pstack is a host-owned Claude plugin, installed once at user scope (the `cursor-plugins` marketplace is declared in the host `~/.claude/settings.json`):
+
+```bash
+claude plugin install pstack@cursor-plugins --scope user
+```
+
+Agents owns its model rule, `~/.claude/rules/pstack-models.md`, which Claude loads into every session on both profiles. Claude seats use `opus` (single roles `high`, panels and swarm `medium`; no Fable). Non-Claude seats name a model family (`gpt-sol`, `gemini-neon`) and run through `delegate`, which picks the CLI from `DOTFILES_CLAUDE_PROFILE`:
+
+- **work**: headless `opencode-work run` on the metered TrueFoundry gateway (GPT and Gemini).
+- **personal** or unset: `codex -p subagent exec` on the ChatGPT login (GPT only; Gemini seats drop out).
+
+Each `delegate` reference file is the single place that maps a family to a concrete model, so a model refresh edits only that file. `/pstack:setup-pstack` writes through the rule's link into the repository and drops values it cannot detect; review its diff and restore the family values.
 
 ## Lifecycle
 

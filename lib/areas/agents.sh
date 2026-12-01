@@ -66,7 +66,8 @@ validate_agents_closure() {
   for index in "${!LEAN_TARGET_PATHS[@]}"; do
     relative="${LEAN_TARGET_PATHS[index]}"; source="${LEAN_TARGET_SOURCES[index]}"
     [[ "$relative" == .agents/AGENTS.md || "$relative" == .agents/skills/* ||
-      "$relative" == .claude/skills/* || "$relative" == .codex/*.config.toml ||
+      "$relative" == .claude/skills/* || "$relative" == .claude/rules/pstack-models.md ||
+      "$relative" == .codex/*.config.toml ||
       "$relative" == .config/dotfiles/claude/personal.json ||
       "$relative" == .config/dotfiles/claude/work.json ||
       "$relative" == .local/bin/claude-dotfiles || "$relative" == .local/bin/claude-personal ||
@@ -80,13 +81,15 @@ validate_agents_closure() {
   done
   overlay="$DOTFILES_DIR/packages/common/agents/.config/dotfiles/claude/personal.json"
   work_overlay="$DOTFILES_DIR/packages/common/agents/.config/dotfiles/claude/work.json"
-  jq -e 'type == "object" and keys == ["$schema", "attribution", "autoMemoryEnabled"] and
+  jq -e 'type == "object" and keys == ["$schema", "attribution", "autoMemoryEnabled", "env"] and
     .["$schema"] == "https://json.schemastore.org/claude-code-settings.json" and
     .attribution == {"commit": "", "pr": ""} and
-    has("autoMemoryEnabled") and .autoMemoryEnabled == false' "$overlay" >/dev/null ||
+    has("autoMemoryEnabled") and .autoMemoryEnabled == false and
+    .env == {"DOTFILES_CLAUDE_PROFILE": "personal"}' "$overlay" >/dev/null ||
     die 'managed Claude settings overlay is not exact'
-  jq -e --slurpfile personal "$overlay" 'del(.env, .modelOverrides) == $personal[0] and
-    (.env | type == "object") and (.env.ANTHROPIC_AUTH_TOKEN == null) and
+  jq -e --slurpfile personal "$overlay" 'del(.env, .modelOverrides) == ($personal[0] | del(.env)) and
+    (.env | type == "object") and .env.DOTFILES_CLAUDE_PROFILE == "work" and
+    (.env.ANTHROPIC_AUTH_TOKEN == null) and
     (.env.ANTHROPIC_API_KEY == null) and (.modelOverrides | type == "object")' "$work_overlay" >/dev/null ||
     die 'managed Claude work overlay drifted from personal'
   for launcher in claude-dotfiles claude-personal claude-work; do

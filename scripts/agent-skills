@@ -129,12 +129,14 @@ verify() {
     elif [[ -d "$entry" ]]; then
       [[ "$relative" == .agents || "$relative" == .agents/skills || "$relative" == .agents/skills/* ||
         "$relative" == .claude || "$relative" == .claude/skills || "$relative" == .claude/skills/* ||
+        "$relative" == .claude/rules ||
         "$relative" == .codex || "$relative" == .config || "$relative" == .config/dotfiles ||
         "$relative" == .config/dotfiles/claude || "$relative" == .local || "$relative" == .local/bin ]] ||
         die "package payload is outside managed skill roots: $relative"
     elif [[ -f "$entry" ]]; then
       [[ "$relative" == .agents/AGENTS.md || "$relative" == .agents/skills/*/* ||
-        "$relative" == .claude/skills/*/* || "$relative" == .codex/*.config.toml ||
+        "$relative" == .claude/skills/*/* || "$relative" == .claude/rules/pstack-models.md ||
+        "$relative" == .codex/*.config.toml ||
         "$relative" == .config/dotfiles/claude/personal.json || "$relative" == .config/dotfiles/claude/work.json ||
         "$relative" == .local/bin/claude-dotfiles || "$relative" == .local/bin/claude-personal ||
         "$relative" == .local/bin/claude-work ]] ||

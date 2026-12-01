@@ -6,6 +6,7 @@
   },
   "autoMemoryEnabled": false,
   "env": {
+    "DOTFILES_CLAUDE_PROFILE": "work",
     "ANTHROPIC_BASE_URL": "https://tfy.promptlens.trilogy.com",
     "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-5-5",
     "ANTHROPIC_DEFAULT_SONNET_MODEL": "claude-sonnet-5-5",

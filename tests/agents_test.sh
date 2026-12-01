@@ -51,11 +51,13 @@ readonly MANAGED_SKILL_FILES=(
   writing-for-agents/agents/openai.yaml
 )
 readonly CLAUDE_SKILLS=(
-  codex-subagent
+  delegate
 )
 readonly CLAUDE_SKILL_FILES=(
-  codex-subagent/SKILL.md
-  codex-subagent/parallel-worktrees.md
+  delegate/SKILL.md
+  delegate/codex.md
+  delegate/opencode.md
+  delegate/parallel-worktrees.md
 )
 readonly CODEX_PROFILE_FILES=(
   subagent.config.toml
@@ -65,6 +67,7 @@ readonly CLAUDE_WORK_OVERLAY='.config/dotfiles/claude/work.json'
 readonly CLAUDE_LAUNCHER='.local/bin/claude-dotfiles'
 readonly CLAUDE_MANAGED_PATHS=(
   "$CLAUDE_OVERLAY" "$CLAUDE_WORK_OVERLAY" "$CLAUDE_LAUNCHER" .local/bin/claude-personal .local/bin/claude-work
+  .claude/rules/pstack-models.md
 )
 
 run_agents_area() {
@@ -124,12 +127,14 @@ for path in "${CLAUDE_MANAGED_PATHS[@]}"; do
   [[ "$(stat -c %a "$REPO_DIR/packages/common/agents/$path")" == "$mode" ]] ||
     fail "Claude managed payload mode is not exact: $path"
 done
-jq -e 'type == "object" and keys == ["$schema", "attribution", "autoMemoryEnabled"] and
+jq -e 'type == "object" and keys == ["$schema", "attribution", "autoMemoryEnabled", "env"] and
   .["$schema"] == "https://json.schemastore.org/claude-code-settings.json" and
   .attribution == {"commit": "", "pr": ""} and
-  .autoMemoryEnabled == false' "$overlay" >/dev/null || fail 'Claude overlay is not exact'
-jq -e --slurpfile personal "$overlay" 'del(.env, .modelOverrides) == $personal[0] and
+  .autoMemoryEnabled == false and
+  .env == {"DOTFILES_CLAUDE_PROFILE": "personal"}' "$overlay" >/dev/null || fail 'Claude overlay is not exact'
+jq -e --slurpfile personal "$overlay" 'del(.env, .modelOverrides) == ($personal[0] | del(.env)) and
   .env == {
+    "DOTFILES_CLAUDE_PROFILE": "work",
     "ANTHROPIC_BASE_URL": "https://tfy.promptlens.trilogy.com",
     "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-5-5",
     "ANTHROPIC_DEFAULT_SONNET_MODEL": "claude-sonnet-5-5",

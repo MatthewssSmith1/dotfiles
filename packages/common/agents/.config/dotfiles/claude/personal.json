@@ -4,5 +4,8 @@
     "commit": "",
     "pr": ""
   },
-  "autoMemoryEnabled": false
+  "autoMemoryEnabled": false,
+  "env": {
+    "DOTFILES_CLAUDE_PROFILE": "personal"
+  }
 }
