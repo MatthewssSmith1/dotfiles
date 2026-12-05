@@ -25,18 +25,21 @@ Done when the owner has agreed to subject, unchanged regions, variants with thei
 1. Write `<slug>/PLAN.md`, the shared context every subagent reads and only you write:
    - **Subject** and **States**, from the plan.
    - **Layout**: stack or switcher.
-   - **Fidelity**: the app files that carry its look (theme tokens, fonts, the chrome the subject sits in or touches, such as the header row a tab strip lines up with), found once by you so no subagent hunts for them.
+   - **Fidelity**: the look every variant matches, found once by you so no subagent hunts for it:
+     - In a repo with a design system: its global stylesheet (theme tokens, fonts, dark variant), the components to copy class strings and structure from (shadcn's `ui/` directory, the repo's own components), and the chrome the subject sits in or touches, such as the header row a tab strip lines up with. For Tailwind v4, the repo's exact `tailwindcss` version.
+     - Otherwise, unless the owner names another look: shadcn's default neutral theme, [`shadcn.css`](shadcn.css) at its absolute path, on Tailwind 4.3.5.
    - **Unchanged**: each region from the plan with its real size, position and label (`Script pane · unchanged`), at phone width too when States include it.
    - **Variants**: letter, direction and file (`variant-<letter>.html`) for each.
    - **Rounds**: empty until the first revision.
 2. Dispatch one subagent per variant, in parallel, each briefed with:
    - Goal: read `PLAN.md` at its absolute path, then mock up variant X, distinct from the other variants' directions, so the owner can compare and pick one.
-   - Output: exactly one self-contained HTML file at its absolute path: inline CSS and JS, no build step, every other file untouched.
-   - Fidelity: the real app's look, from the plan's Fidelity files, so the comparison is about design rather than polish. Content is realistic, in the project's domain terms. Each Unchanged region is a placeholder at its real size and position: the theme's muted surface, a dashed border, its label centred, nothing else.
+   - Output: exactly one self-contained HTML file at its absolute path: vanilla HTML, inline CSS and JS, no framework or in-browser JSX, no build step, every other file untouched.
+   - Fidelity: the plan's look, so the comparison is about design rather than polish. Markup copies class strings and structure from the plan's components rather than restyling by eye. Inline the plan's stylesheet with its package `@import`s dropped; on Tailwind, in a `<style type="text/tailwindcss">` after `<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@<version>"></script>` at the plan's version, so copied classes render as in the app. Content is realistic, in the project's domain terms. Each Unchanged region is a placeholder at its real size and position: the theme's muted surface, a dashed border, its label centred, nothing else.
+   - Theme: light and dark, as the `dark` class on `<html>`, which follows the system until the shell's toggle overrides it. First in `<head>`: `<script>document.documentElement.classList.toggle("dark", parent.mockupDark?.() ?? matchMedia("(prefers-color-scheme: dark)").matches)</script>`. Each theme sets `color-scheme` on the root (`light` on `:root`, `dark` on `.dark`), so scrollbars and form controls follow it. When the stylesheet keys dark on another selector, the inlined copy keys it on `.dark`.
    - States: every state the plan lists, reachable in-page through toggles or sections, each named in its report with how to reach it.
 3. While they work, copy [`shell.html`](shell.html) to `<slug>/index.html` and fill its `<title>`, `LAYOUT` and `VARIANTS`.
 4. Serve `<scratch>/mockups/` on port 8765, unless a previous round already does: `nohup python3 -m http.server 8765 --bind 127.0.0.1 --directory <scratch>/mockups >/dev/null 2>&1 & echo $! > <scratch>/mockups/.server.pid`. Its directory listing is the index of every mockup. When 8765 is taken by another directory (the slug 404s), take the next free port.
-5. Done when every variant file answers 200 over HTTP, reaches every state in the plan, and draws each Unchanged region as its placeholder (its label is in every file): check each report against `PLAN.md`, and the file where a report is unclear. Hand the owner `http://127.0.0.1:8765/<slug>/` with one line per variant.
+5. Done when every variant file answers 200 over HTTP, reaches every state in the plan in both themes, and draws each Unchanged region as its placeholder (its label is in every file): check each report against `PLAN.md`, and the file where a report is unclear. Hand the owner `http://127.0.0.1:8765/<slug>/` with one line per variant.
 
 ## Revise
 

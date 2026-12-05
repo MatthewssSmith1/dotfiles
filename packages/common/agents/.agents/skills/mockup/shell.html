@@ -5,15 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mockup</title>
 <style>
-  :root { color-scheme: light dark; --bar: #f4f4f5; --fg: #18181b; --line: #d4d4d8; --on: #18181b; --on-fg: #fff; }
-  @media (prefers-color-scheme: dark) { :root { --bar: #18181b; --fg: #fafafa; --line: #3f3f46; --on: #fafafa; --on-fg: #18181b; } }
+  :root { color-scheme: light; --bar: #f4f4f5; --fg: #18181b; --line: #d4d4d8; --on: #18181b; --on-fg: #fff; }
+  :root.dark { color-scheme: dark; --bar: #18181b; --fg: #fafafa; --line: #3f3f46; --on: #fafafa; --on-fg: #18181b; }
   * { box-sizing: border-box; }
   body { margin: 0; font: 14px/1.4 system-ui, sans-serif; color: var(--fg); background: var(--bar); }
   body.switcher { display: flex; flex-direction: column; height: 100vh; }
   nav { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 12px; background: var(--bar); border-bottom: 1px solid var(--line); }
   nav button { font: inherit; color: inherit; background: none; border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
   nav button[aria-pressed="true"] { background: var(--on); color: var(--on-fg); border-color: var(--on); }
-  nav .hint { margin-left: auto; opacity: .6; }
+  nav .end { margin-left: auto; display: flex; gap: 12px; align-items: center; }
+  nav .hint { opacity: .6; }
   iframe { display: block; width: 100%; border: 0; }
   body.switcher iframe { flex: 1; }
   section { padding: 16px 12px; border-bottom: 1px solid var(--line); }
@@ -28,12 +29,33 @@ const VARIANTS = [
   { file: "variant-b.html", label: "B: <direction>" },
 ];
 
+// The theme follows the system until the toggle overrides it. Each variant reads
+// mockupDark() as it loads, so it paints in the right theme; a toggle flips the
+// `dark` class on every frame already loaded.
+const system = matchMedia("(prefers-color-scheme: dark)");
+let override = null;
+window.mockupDark = () => override ?? system.matches;
+
 document.body.className = LAYOUT;
 const nav = document.createElement("nav");
 const title = document.createElement("strong");
 title.textContent = document.title;
+const end = document.createElement("span");
+end.className = "end";
+const theme = document.createElement("button");
+theme.title = "Follows the system until toggled";
+theme.onclick = () => { override = !mockupDark(); applyTheme(); };
+end.append(theme);
 nav.append(title);
 document.body.append(nav);
+
+function applyTheme() {
+  const dark = mockupDark();
+  for (const frame of [window, ...Array.from(frames)]) frame.document.documentElement.classList.toggle("dark", dark);
+  theme.textContent = dark ? "Dark" : "Light";
+}
+system.addEventListener("change", applyTheme);
+applyTheme();
 
 if (LAYOUT === "stack") {
   for (const v of VARIANTS) {
@@ -69,7 +91,7 @@ if (LAYOUT === "stack") {
   const hint = document.createElement("span");
   hint.className = "hint";
   hint.textContent = "← → or 1–9";
-  nav.append(hint);
+  end.prepend(hint);
   document.body.append(frame);
 
   function show(i) {
@@ -86,6 +108,7 @@ if (LAYOUT === "stack") {
   });
   show((parseInt(location.hash.slice(1), 10) || 1) - 1);
 }
+nav.append(end);
 </script>
 </body>
 </html>
