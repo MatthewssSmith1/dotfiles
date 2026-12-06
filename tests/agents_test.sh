@@ -28,8 +28,8 @@ readonly MANAGED_SKILL_FILES=(
   handoff/agents/openai.yaml
   mockup/SKILL.md
   mockup/agents/openai.yaml
+  mockup/controls.js
   mockup/shadcn.css
-  mockup/shell.html
   retro/SKILL.md
   retro/agents/openai.yaml
   setup-repo-skills/SKILL.md
