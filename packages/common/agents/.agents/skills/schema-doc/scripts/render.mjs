@@ -1,0 +1,1001 @@
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { dirname, join, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
+import { assertValid } from "./validate.mjs"
+
+const ASSETS_DIR = fileURLToPath(new URL("../assets", import.meta.url))
+const DEFAULT_FACET_HUES = [185, 258, 41, 145, 315, 210]
+
+const esc = (text) =>
+	String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
+
+const md = (text) =>
+	String(text)
+		.split("`")
+		.map((part, i) => (i % 2 ? `<code>${esc(part)}</code>` : esc(part)))
+		.join("")
+
+const num = (i) => String(i + 1).padStart(2, "0")
+const shortName = (id) => (id.includes(".") ? id.slice(id.indexOf(".") + 1) : id)
+
+const ICON_SIDEBAR = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M6 2.5v11"/></svg>`
+const ICON_SCHEMA = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M2 6.5h12M6.5 6.5v7"/></svg>`
+const ICON_LIFECYCLES = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="3.5" cy="8" r="1.75"/><circle cx="12.5" cy="4" r="1.75"/><circle cx="12.5" cy="12" r="1.75"/><path d="M5.25 7.3 10.8 4.7M5.25 8.7l5.55 2.6"/></svg>`
+const ICON_BRAND = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><path d="M9 11.25h4.5M11.25 9v4.5"/></svg>`
+const ICON_SEARCH = `<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="7" cy="7" r="4.75" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`
+const ICON_COMMENT = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2.5 3.5h11a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H6.5L3 14v-2.5h-.5a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1z"/></svg>`
+const ICON_COPY = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V4A1.5 1.5 0 0 0 9 2.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/></svg>`
+const ICON_THEME = `<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></svg>`
+const ICON_PLUS = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9" stroke-linecap="round"/></svg>`
+
+function readInlineSvg(baseDir, relPath) {
+	const full = resolve(baseDir, relPath)
+	return readFileSync(full, "utf8")
+		.replace(/^\s*<\?xml[\s\S]*?\?>\s*/i, "")
+		.trim()
+}
+
+function flattenNodes(nodes, depth = 0, out = [], parent = undefined) {
+	for (const node of nodes) {
+		out.push({ table: node.table, depth, parent, relationLabel: node.relationLabel })
+		flattenNodes(node.children ?? [], depth + 1, out, node.table)
+	}
+	return out
+}
+
+function nodeTables(nodes) {
+	return flattenNodes(nodes).map((r) => r.table)
+}
+
+function autoLayout(groups) {
+	const n = groups.length
+	if (n <= 1) return [[0]]
+	const colsCount = n <= 2 ? n : n <= 5 ? 2 : 3
+	const cols = Array.from({ length: colsCount }, () => [])
+	const weights = Array(colsCount).fill(0)
+	groups.forEach((g, gi) => {
+		const size = nodeTables(g.nodes).length + 2
+		let best = 0
+		for (let i = 1; i < colsCount; i++) if (weights[i] < weights[best]) best = i
+		cols[best].push(gi)
+		weights[best] += size
+	})
+	return cols.filter((c) => c.length > 0)
+}
+
+export function shownConstraints(allTables, table) {
+	const targeted = (columns) =>
+		allTables.some((t) =>
+			t.foreignKeys.some((fk) => fk.target === table.id && fk.targetColumns.join() === columns.join())
+		)
+	const uniques = (table.uniques ?? [])
+		.filter((u) => u.columns.length > 1 && !targeted(u.columns))
+		.map((u) => ({ name: u.name, kind: "unique", sql: `UNIQUE (${u.columns.join(", ")})` }))
+	return [...uniques, ...(table.constraints ?? []).map(({ name, kind, sql }) => ({ name, kind, sql }))]
+}
+
+function inferRelationLabel(child, parent, override) {
+	if (override) return override
+	const fk = (child.foreignKeys ?? []).find((f) => f.target === parent.id)
+	if (!fk) return "sidecar"
+	const pinned = fk.columns
+		.map((name) => child.columns.find((c) => c.name === name))
+		.find((c) => c && c.generated !== undefined)
+	if (pinned) {
+		const target = fk.targetColumns[fk.columns.indexOf(pinned.name)]
+		return `arm · ${target} = ${pinned.generated.replace(/'/g, "")}`
+	}
+	const pk = child.primaryKey ?? []
+	const oneToOne = pk.length > 0 && pk.every((k) => fk.columns.includes(k))
+	return oneToOne ? "1 : 1" : "1 : N"
+}
+
+function facetHueMap(schema) {
+	const map = new Map()
+	;(schema.facets ?? []).forEach((f, i) => {
+		map.set(f.id, f.hue ?? DEFAULT_FACET_HUES[i % DEFAULT_FACET_HUES.length])
+	})
+	return map
+}
+
+function commentBtn(targetId, label) {
+	return `<button type="button" class="cmt-btn" data-comment-trigger="${esc(targetId)}" aria-label="Comment on ${esc(label)}" title="Add or edit comment">${ICON_PLUS}</button>`
+}
+
+function renderChapterDiagram(chapter, tableMap, notes, diffTableMap, hasFacets, facetHues) {
+	const ROW = 22
+	const HEAD = 30
+	const PAD = 10
+	const INDENT = 16
+	const CHAR = 7.6
+	const GUTTER = 72
+	const VGAP = 22
+	const MARGIN = 14
+
+	const groupRows = chapter.groups.map((g) => flattenNodes(g.nodes))
+	const inChapter = new Set(groupRows.flat().map((r) => r.table))
+	const parentOf = new Map(groupRows.flat().filter((r) => r.parent).map((r) => [r.table, r.parent]))
+
+	const dashedRows = (gi) =>
+		groupRows[gi].flatMap((r) =>
+			(notes[r.table]?.links ?? [])
+				.filter((l) => !(l.kind === "logical" && l.target && inChapter.has(l.target)))
+				.map((l) => ({ from: r.table, label: l.label }))
+		)
+
+	const layout = chapter.layout?.length ? chapter.layout : autoLayout(chapter.groups)
+	const titleOf = (gi) => chapter.groups[gi].title
+	const rowsOf = (gi) => groupRows[gi]
+	const dashedOf = (gi) => dashedRows(gi)
+	const dotLead = hasFacets ? 16 : 4
+
+	const colWidths = layout.map((col) =>
+		Math.ceil(
+			Math.max(
+				...col.flatMap((gi) => [
+					titleOf(gi).length * 7.6 + 2 * PAD + 16,
+					...rowsOf(gi).map((r) => 2 * PAD + dotLead + r.depth * INDENT + shortName(r.table).length * CHAR + 14),
+					...dashedOf(gi).map((d) => 2 * PAD + 28 + d.label.length * 6.8)
+				]),
+				180
+			)
+		)
+	)
+
+	const edges = []
+	const seen = new Set()
+	for (const id of inChapter) {
+		const table = tableMap.get(id)
+		if (!table) continue
+		for (const fk of table.foreignKeys ?? []) {
+			const key = `${id}>${fk.target}`
+			if (fk.target === id || seen.has(key) || parentOf.get(id) === fk.target || !inChapter.has(fk.target)) continue
+			seen.add(key)
+			edges.push({ from: id, to: fk.target, dashed: false })
+		}
+		for (const link of notes[id]?.links ?? []) {
+			if (link.kind === "logical" && link.target && inChapter.has(link.target) && link.target !== id) {
+				edges.push({ from: id, to: link.target, dashed: true })
+			}
+		}
+	}
+
+	const cards = []
+	const rows = new Map()
+	const colOf = new Map()
+	layout.forEach((col, ci) => col.forEach((gi) => rowsOf(gi).forEach((r) => colOf.set(r.table, ci))))
+
+	const routes = edges.map((edge) => {
+		const a = colOf.get(edge.from)
+		const b = colOf.get(edge.to)
+		if (a === b) return { edge, out: a, into: a }
+		if (a < b) return { edge, out: a, into: b - 1, ...(b - a > 1 ? { channel: "bottom" } : {}) }
+		return { edge, out: a - 1, into: b, ...(a - b > 1 ? { channel: "bottom" } : {}) }
+	})
+
+	const LANE = 9
+	const gutterLanes = layout.map(() => [])
+	for (const r of routes) {
+		gutterLanes[r.out].push(r)
+		if (r.into !== r.out) gutterLanes[r.into].push(r)
+	}
+	const channelRoutes = routes.filter((r) => r.channel)
+	const gutterWidth = (g) => Math.max(g < layout.length - 1 ? GUTTER : 0, (gutterLanes[g].length + 1) * LANE + 8)
+
+	let x = MARGIN
+	layout.forEach((col, ci) => {
+		let y = MARGIN
+		for (const gi of col) {
+			const list = rowsOf(gi)
+			const extra = dashedOf(gi)
+			const h = HEAD + list.length * ROW + (extra.length ? 6 + extra.length * ROW : 0) + PAD
+			const card = { group: gi, col: ci, x, y, w: colWidths[ci], h, title: titleOf(gi) }
+			cards.push(card)
+			list.forEach((r, i) =>
+				rows.set(r.table, { table: r.table, depth: r.depth, y: y + HEAD + i * ROW + ROW / 2, card: cards.length - 1, col: ci })
+			)
+			y += h + VGAP
+		}
+		x += colWidths[ci] + gutterWidth(ci)
+	})
+
+	const gutterX = (g) => cards.find((c) => c.col === g).x + colWidths[g]
+	const cardsBottom = Math.max(...cards.map((c) => c.y + c.h), MARGIN + 60)
+	const lastGutter = gutterLanes.at(-1).length ? gutterWidth(layout.length - 1) : 0
+	const width = x - gutterWidth(layout.length - 1) + lastGutter + MARGIN
+	const height = cardsBottom + (channelRoutes.length ? 10 + channelRoutes.length * LANE : 0) + MARGIN
+
+	const laneX = new Map()
+	gutterLanes.forEach((list, g) => {
+		const span = (r) => {
+			const ya = rows.get(r.edge.from).y
+			const yb = rows.get(r.edge.to).y
+			return r.channel ? cardsBottom - Math.min(ya, yb) : Math.abs(ya - yb)
+		}
+		const sorted = [...list].sort((p, q) => span(p) - span(q))
+		const w = gutterWidth(g)
+		const step = Math.min(LANE, (w - 8) / (sorted.length + 1))
+		sorted.forEach((r, i) => {
+			const m = laneX.get(r) ?? new Map()
+			m.set(g, gutterX(g) + w / 2 + (i - (sorted.length - 1) / 2) * step)
+			laneX.set(r, m)
+		})
+	})
+	const channelY = new Map(channelRoutes.map((r, i) => [r, cardsBottom + 10 + i * LANE]))
+
+	const rounded = (pts) => {
+		const R = 5
+		let d = `M${pts[0][0]},${pts[0][1]}`
+		for (let i = 1; i < pts.length - 1; i++) {
+			const [px, py] = pts[i - 1]
+			const [cx, cy] = pts[i]
+			const [nx, ny] = pts[i + 1]
+			const r = Math.min(R, Math.hypot(cx - px, cy - py) / 2, Math.hypot(nx - cx, ny - cy) / 2)
+			const ax = cx - Math.sign(cx - px) * r
+			const ay = cy - Math.sign(cy - py) * r
+			const bx = cx + Math.sign(nx - cx) * r
+			const by = cy + Math.sign(ny - cy) * r
+			d += ` L${ax},${ay} Q${cx},${cy} ${bx},${by}`
+		}
+		const last = pts.at(-1)
+		return `${d} L${last[0]},${last[1]}`
+	}
+
+	const paths = routes.map((route) => {
+		const { edge } = route
+		const a = rows.get(edge.from)
+		const b = rows.get(edge.to)
+		const ca = cards[a.card]
+		const cb = cards[b.card]
+		const lanes = laneX.get(route)
+		const goesRight = route.out >= a.col && edge.from !== edge.to
+		const sx = goesRight ? ca.x + ca.w : ca.x
+		const enterLeft = b.col > a.col
+		const ex = enterLeft ? cb.x - 1 : cb.x + cb.w + 1
+		const l1 = lanes.get(route.out)
+		const l2 = lanes.get(route.into)
+		const pts = route.channel
+			? [
+					[sx, a.y],
+					[l1, a.y],
+					[l1, channelY.get(route)],
+					[l2, channelY.get(route)],
+					[l2, b.y],
+					[ex, b.y]
+				]
+			: [
+					[sx, a.y],
+					[l1, a.y],
+					[l1, b.y],
+					[ex, b.y]
+				]
+		const clean = pts.filter((p, i) => i === 0 || p[0] !== pts[i - 1][0] || p[1] !== pts[i - 1][1])
+		return `<path class="edge${edge.dashed ? " logical" : ""}" data-from="${esc(edge.from)}" data-to="${esc(edge.to)}" d="${rounded(clean)}" marker-end="url(#arrow-${esc(chapter.id)})"/>`
+	})
+
+	const cardSvg = cards.map((card) => {
+		const list = rowsOf(card.group)
+		const parts = [
+			`<g class="card">`,
+			`<rect class="card-bg" x="${card.x}" y="${card.y}" width="${card.w}" height="${card.h}" rx="8"/>`,
+			`<text class="card-title" x="${card.x + PAD + 2}" y="${card.y + 19}">${esc(card.title)}</text>`,
+			`<line class="card-rule" x1="${card.x}" x2="${card.x + card.w}" y1="${card.y + HEAD - 4}" y2="${card.y + HEAD - 4}"/>`
+		]
+		list.forEach((r, i) => {
+			if (r.depth === 0) return
+			const parentIndex = list.findLastIndex((p, j) => j < i && p.depth === r.depth - 1)
+			const px = card.x + PAD + 4 + (r.depth - 1) * INDENT
+			const py = card.y + HEAD + parentIndex * ROW + ROW / 2 + 5
+			const cy = card.y + HEAD + i * ROW + ROW / 2
+			parts.push(`<path class="bracket" d="M${px},${py} V${cy} H${px + INDENT - 6}"/>`)
+		})
+		list.forEach((r, i) => {
+			const table = tableMap.get(r.table)
+			if (!table) return
+			const cy = card.y + HEAD + i * ROW + ROW / 2
+			const tx = card.x + PAD + 4 + r.depth * INDENT
+			const diffStatus = diffTableMap ? (diffTableMap.get(r.table)?.status ?? "unchanged") : ""
+			const facet = table.facet ?? ""
+			const hue = facet ? facetHues.get(facet) : undefined
+			const title = `${r.table}${facet ? ` (${facet})` : ""}${diffStatus && diffStatus !== "unchanged" ? ` · ${diffStatus}` : ""}`
+			const dotSvg =
+				hasFacets && facet
+					? `<circle class="dot" style="--facet-hue:${hue ?? 220}" cx="${tx + 3}" cy="${cy}" r="3"/>`
+					: ""
+			parts.push(
+				`<a href="#${esc(r.table)}" class="node" data-table="${esc(r.table)}"${facet ? ` data-facet="${esc(facet)}"` : ""}${diffStatus ? ` data-diff="${diffStatus}"` : ""}><title>${esc(title)}</title>` +
+					`<rect class="node-hit" x="${card.x + 3}" y="${cy - ROW / 2 + 1}" width="${card.w - 6}" height="${ROW - 2}" rx="4"/>` +
+					`${dotSvg}<text class="node-label" x="${tx + (hasFacets ? 11 : 2)}" y="${cy + 4}">${esc(shortName(r.table))}</text></a>`
+			)
+		})
+		const extra = dashedOf(card.group)
+		extra.forEach((d, i) => {
+			const cy = card.y + HEAD + list.length * ROW + 6 + i * ROW + ROW / 2
+			const rx = card.x + PAD + 4
+			const w = card.w - 2 * PAD - 8
+			parts.push(
+				`<g class="ext"><title>${esc(d.from)} names ${esc(d.label)} (no foreign key)</title><rect class="ext-pill" x="${rx}" y="${cy - 8}" width="${w}" height="16" rx="8"/>` +
+					`<text class="ext-label" x="${rx + 9}" y="${cy + 3.5}">⇢ ${esc(d.label)}</text></g>`
+			)
+		})
+		parts.push(`</g>`)
+		return parts.join("")
+	})
+
+	return `<svg class="diagram" viewBox="0 0 ${Math.ceil(width)} ${Math.ceil(height)}" width="${Math.ceil(width)}" role="img" aria-label="${esc(chapter.title)}: tables and foreign keys">
+<defs><marker id="arrow-${esc(chapter.id)}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" class="arrowhead"/></marker></defs>
+<g class="edges">${paths.join("")}</g>
+${cardSvg.join("\n")}
+</svg>`
+}
+
+function outwardRefs(chapter, tableMap) {
+	const inChapter = new Set(chapter.groups.flatMap((g) => nodeTables(g.nodes)))
+	const out = new Map()
+	for (const id of inChapter) {
+		const t = tableMap.get(id)
+		if (!t) continue
+		for (const fk of t.foreignKeys ?? []) {
+			if (!inChapter.has(fk.target) && tableMap.has(fk.target)) {
+				if (!out.has(fk.target)) out.set(fk.target, new Set())
+				out.get(fk.target).add(t.id)
+			}
+		}
+	}
+	return [...out].sort(([a], [b]) => a.localeCompare(b)).map(([target, from]) => ({ target, from: [...from].sort() }))
+}
+
+function badgesHtml(col, colDiff) {
+	const out = [
+		col.pk ? `<span class="b b-pk" title="Primary key">PK</span>` : "",
+		col.unique ? `<span class="b b-uq" title="Unique">UQ</span>` : "",
+		col.notNull ? "" : `<span class="b b-null" title="Nullable">NULL</span>`,
+		col.generated !== undefined ? `<span class="b b-gen" title="GENERATED ALWAYS AS (${esc(col.generated)}) STORED">gen</span>` : "",
+		col.member ? `<span class="b b-member" title="Membership column">member</span>` : ""
+	]
+	if (colDiff) {
+		if (colDiff.status === "added") out.push(`<span class="b-diff b-diff-added">added</span>`)
+		else if (colDiff.status === "removed") out.push(`<span class="b-diff b-diff-removed">removed</span>`)
+		else if (colDiff.status === "renamed") out.push(`<span class="b-diff b-diff-renamed">was ${esc(colDiff.previousName ?? "")}</span>`)
+		else if (colDiff.status === "modified") out.push(`<span class="b-diff b-diff-modified">modified</span>`)
+	}
+	return out.join("")
+}
+
+function typeCellHtml(col, enums, colDiff) {
+	const enumValues = col.enum ? enums.get(col.enum) : undefined
+	const type =
+		col.enum && enumValues
+			? `<button type="button" class="enum" data-enum="${esc(col.enum)}" aria-haspopup="dialog" title="${enumValues.length} values">${esc(shortName(col.enum))}</button>`
+			: `<span class="t">${esc(col.type)}</span>`
+	const details = [
+		...(col.bounds ?? []).map((b) => esc(b)),
+		col.generated !== undefined
+			? `= <code>${esc(col.generated.length > 60 ? `${col.generated.slice(0, 57)}…` : col.generated)}</code>`
+			: "",
+		col.default !== undefined ? `default <code>${esc(col.default)}</code>` : ""
+	].filter(Boolean)
+
+	const was = []
+	const ch = colDiff?.changes
+	if (ch) {
+		if (ch.type) was.push(`was: ${ch.type.from}`)
+		if (ch.notNull) was.push(`was: ${ch.notNull.from ? "NOT NULL" : "NULL"}`)
+		if (ch.default) was.push(`was default: ${ch.default.from ?? "none"}`)
+		if (ch.generated) was.push(`was gen: ${ch.generated.from ?? "none"}`)
+		if (ch.bounds) was.push(`was bounds: ${ch.bounds.from.join(", ") || "none"}`)
+	}
+	return `${type}${details.length ? `<span class="bounds">${details.join(" · ")}</span>` : ""}${was.length ? `<span class="was">${esc(was.join(" · "))}</span>` : ""}`
+}
+
+function fkLinksHtml(table, col, tableMap, fkDiffByCol) {
+	const out = (table.foreignKeys ?? [])
+		.filter((fk) => fk.columns.includes(col.name))
+		.map((fk) => {
+			const target = fk.targetColumns[fk.columns.indexOf(col.name)]
+			const composite =
+				fk.columns.length > 1
+					? ` title="Composite key (${fk.columns.join(", ")}) → ${fk.target} (${fk.targetColumns.join(", ")})"`
+					: ` title="${esc(fk.name)}"`
+			const fkDiff = fkDiffByCol.get(`${fk.name}:${col.name}`)
+			const cls = fkDiff?.status === "added" ? " fk-diff-added" : ""
+			if (tableMap.has(fk.target)) {
+				return `<a class="fk${cls}" href="#${esc(fk.target)}"${composite}>→ ${esc(fk.target)}<span class="fk-col">.${esc(target ?? "")}</span></a>`
+			}
+			return `<span class="fk${cls}"${composite}>→ ${esc(fk.target)}.${esc(target ?? "")}</span>`
+		})
+	for (const removedFk of fkDiffByCol.get(`__removed__:${col.name}`) ?? []) {
+		out.push(`<span class="fk fk-diff-removed" title="Removed FK ${esc(removedFk.name)}">→ ${esc(removedFk.summary)}</span>`)
+	}
+	return out
+}
+
+function nodeHasChanges(node, diffTableMap) {
+	if (!diffTableMap) return false
+	if (diffTableMap.has(node.table)) return true
+	return (node.children ?? []).some((c) => nodeHasChanges(c, diffTableMap))
+}
+
+function renderTableBlock(ctx, node, parent) {
+	const { tableMap, allTables, notes, enums, diffTableMap, facetLabels, facetHues } = ctx
+	const table = tableMap.get(node.table)
+	if (!table) throw new Error(`Unknown table in chapter outline: ${node.table}`)
+	const tDiff = diffTableMap?.get(table.id)
+	const diffStatus = diffTableMap ? (tDiff?.status ?? "unchanged") : ""
+	const isRemoved = diffStatus === "removed"
+	const note = notes[table.id]
+	if (!note && !isRemoved) throw new Error(`${table.id} has no editorial note`)
+
+	const colDiffMap = new Map((tDiff?.columns ?? []).map((c) => [c.name, c]))
+	const fkDiffByCol = new Map()
+	for (const fkd of tDiff?.foreignKeys ?? []) {
+		for (const col of fkd.columns ?? []) {
+			if (fkd.status === "removed") {
+				fkDiffByCol.set(`__removed__:${col}`, [...(fkDiffByCol.get(`__removed__:${col}`) ?? []), fkd])
+			} else {
+				fkDiffByCol.set(`${fkd.name}:${col}`, fkd)
+			}
+		}
+	}
+
+	const inbound = [...new Set((table.inboundRefs ?? []).map((r) => r.from).filter((id) => tableMap.has(id)))].sort()
+	const rules = shownConstraints(allTables, table)
+	const conDiffMap = new Map((tDiff?.constraints ?? []).map((c) => [c.name, c]))
+	const removedConstraints = (tDiff?.constraints ?? []).filter((c) => c.status === "removed")
+
+	const renderColRow = (col, isRemovedCol = false) => {
+		const colDiff = colDiffMap.get(col.name)
+		const colId = `${table.id}:${col.name}`
+		const colMeaning = note?.columns?.[col.name] ?? (isRemoved || isRemovedCol ? "Removed column." : "")
+		const links = (note?.links ?? [])
+			.filter((l) => l.column === col.name)
+			.map((l) =>
+				l.target && tableMap.has(l.target)
+					? `<a class="ext-pill" href="#${esc(l.target)}" title="Logical link: no foreign key">⇢ ${esc(l.label)}</a>`
+					: `<span class="ext-pill" title="${l.kind === "external" ? "External identifier" : "Logical link, no foreign key"}">⇢ ${esc(l.label)}</span>`
+			)
+		const relItems = [...fkLinksHtml(table, col, tableMap, fkDiffByCol), ...links]
+		const colNote = note?.columnChangeNotes?.[col.name]
+		const diffAttr = colDiff ? ` data-diff="${colDiff.status}"` : isRemoved ? ` data-diff="removed"` : ""
+		const meta = [col.type, colDiff?.status].filter(Boolean).join(" · ")
+		return `<tr id="${esc(colId)}" data-col="${esc(col.name)}"${diffAttr} data-comment-target="${esc(colId)}" data-comment-kind="column" data-comment-label="${esc(table.id)}.${esc(col.name)}" data-comment-meta="${esc(meta)}"><td class="f"><code>${esc(col.name)}</code>${badgesHtml(col, colDiff)}</td><td class="ty">${typeCellHtml(col, enums, colDiff)}</td><td class="m"><div class="col-m-wrap"><div class="col-m-text">${md(colMeaning)}${colNote ? `<span class="col-change-note">${md(colNote)}</span>` : ""}${relItems.length ? `<span class="rel">${relItems.join("")}</span>` : ""}</div>${commentBtn(colId, `${table.id}.${col.name}`)}</div></td></tr>`
+	}
+
+	const rows = table.columns.map((col) => renderColRow(col, false))
+	for (const cd of tDiff?.columns ?? []) {
+		if (cd.status === "removed" && cd.snapshot) rows.push(renderColRow(cd.snapshot, true))
+	}
+
+	const ruleItems = rules.map((r) => {
+		const cd = conDiffMap.get(r.name)
+		const conId = `${table.id}:constraint:${r.name}`
+		const explanation = note?.constraints?.[r.name] ?? ""
+		const prevSql = cd?.previousSql ? `<span class="was">was: ${esc(cd.previousSql)}</span>` : ""
+		return `<li${cd ? ` data-diff="${cd.status}"` : ""} data-comment-target="${esc(conId)}" data-comment-kind="constraint" data-comment-label="${esc(table.id)} · ${esc(r.name)}" data-comment-meta="${esc(r.kind)}"><div class="rule-head"><span class="rule-text">${explanation ? md(explanation) : `<code>${esc(r.name)}</code>`}</span>${commentBtn(conId, `${table.id} constraint ${r.name}`)}</div><code class="rule-sql" title="${esc(r.name)}">${esc(r.sql.length > 160 ? `${r.sql.slice(0, 157)}…` : r.sql)}</code>${prevSql}</li>`
+	})
+	for (const rc of removedConstraints) {
+		const conId = `${table.id}:constraint:${rc.name}`
+		ruleItems.push(
+			`<li data-diff="removed" data-comment-target="${esc(conId)}" data-comment-kind="constraint" data-comment-label="${esc(table.id)} · ${esc(rc.name)}" data-comment-meta="removed"><div class="rule-head"><span class="rule-text">Removed constraint <code>${esc(rc.name)}</code></span>${commentBtn(conId, `${table.id} constraint ${rc.name}`)}</div><code class="rule-sql">${esc(rc.sql)}</code></li>`
+		)
+	}
+
+	const children = (node.children ?? []).map((child) => renderTableBlock(ctx, child, table))
+	const hasChangedDescendant = (node.children ?? []).some((c) => nodeHasChanges(c, diffTableMap))
+	const facet = table.facet ?? ""
+	const facetHtml = facet
+		? `<span class="cls" style="--facet-hue:${facetHues.get(facet) ?? 220}">${esc(facetLabels.get(facet) ?? facet)}</span>`
+		: ""
+	const diffBadge =
+		diffStatus && diffStatus !== "unchanged"
+			? `<span class="b-diff b-diff-${diffStatus}">${diffStatus === "renamed" ? `renamed from ${esc(tDiff.previousId ?? "")}` : diffStatus}</span>`
+			: ""
+	const tableMeta = [facet, diffStatus && diffStatus !== "unchanged" ? diffStatus : ""].filter(Boolean).join(" · ")
+	const summaryText = note?.summary ?? (isRemoved ? "Removed in this change." : "")
+
+	return `<article class="tbl${parent ? " sidecar" : ""}" id="${esc(table.id)}"${facet ? ` data-facet="${esc(facet)}"` : ""}${diffStatus ? ` data-diff="${diffStatus}" data-has-changed-descendant="${hasChangedDescendant}"` : ""} data-comment-target="${esc(table.id)}" data-comment-kind="table" data-comment-label="${esc(table.id)}" data-comment-meta="${esc(tableMeta)}">
+<div class="tbl-body">
+<header class="tbl-head">
+<div class="tbl-title"><h4><code>${esc(table.schema)}.<b>${esc(table.name)}</b></code></h4>${facetHtml}${parent ? `<span class="rel-label">${esc(inferRelationLabel(table, parent, node.relationLabel))}</span>` : ""}${diffBadge}<span class="tbl-actions">${commentBtn(table.id, table.id)}<a class="anchor" href="#${esc(table.id)}" aria-label="Link to ${esc(table.id)}">#</a></span></div>
+<p class="summary">${md(summaryText)}</p>
+${note?.changeNote ? `<p class="change-note">${md(note.changeNote)}</p>` : ""}
+${inbound.length ? `<details class="backrefs"><summary>Referenced by (${inbound.length})</summary><div class="chips">${inbound.map((id) => `<a class="chip" href="#${esc(id)}">${esc(id)}</a>`).join("")}</div></details>` : ""}
+</header>
+<div class="cmt-slot"></div>
+<div class="fields-wrap"><table class="fields">
+<thead><tr><th>Field</th><th>Type &amp; bounds</th><th>Meaning &amp; relation</th></tr></thead>
+<tbody>
+${rows.join("\n")}
+</tbody></table></div>
+${ruleItems.length ? `<ul class="rules">${ruleItems.join("\n")}</ul>` : ""}
+</div>
+${children.length ? `<div class="sidecars">${children.join("\n")}</div>` : ""}
+</article>`
+}
+
+function renderOutlineNodes(ctx, nodes, depth = 0) {
+	const { tableMap, diffTableMap, hasFacets, facetHues } = ctx
+	const diffChar = { added: "+", modified: "~", renamed: "↻", removed: "−" }
+	return nodes
+		.map((node) => {
+			const t = tableMap.get(node.table)
+			if (!t) return ""
+			const tDiff = diffTableMap?.get(t.id)
+			const diffStatus = diffTableMap ? (tDiff?.status ?? "unchanged") : ""
+			const hasChanges = diffTableMap ? nodeHasChanges(node, diffTableMap) : true
+			const facet = t.facet ?? ""
+			const dot =
+				hasFacets && facet
+					? `<span class="dot" style="--facet-hue:${facetHues.get(facet) ?? 220}"></span>`
+					: ""
+			const mark =
+				diffStatus && diffStatus !== "unchanged"
+					? `<span class="out-diff out-diff-${diffStatus}">${diffChar[diffStatus]}</span>`
+					: ""
+			return `<li${diffTableMap ? ` data-has-changes="${hasChanges}"` : ""}><a href="#${esc(t.id)}"${facet ? ` data-facet="${esc(facet)}"` : ""}${diffStatus ? ` data-diff="${diffStatus}"` : ""} style="--depth:${depth}" title="${esc(t.id)}">${dot}<span class="out-name">${esc(t.name)}</span>${mark}<span class="out-cmt-dot" aria-hidden="true"></span></a>${node.children ? `<ul>${renderOutlineNodes(ctx, node.children, depth + 1)}</ul>` : ""}</li>`
+		})
+		.join("")
+}
+
+function renderSidebar(ctx, activePage, middleHtml) {
+	const { editorial, schema, diff, hasLifecycles, facetHues } = ctx
+	const brandLogo = editorial._logoSvgInline
+		? `<span class="brand-logo" aria-hidden="true">${editorial._logoSvgInline}</span>`
+		: `<span class="brand-mark" aria-hidden="true">${ICON_BRAND}</span>`
+	const pageNav = hasLifecycles
+		? `<nav class="side-pages" aria-label="Pages">
+<a href="./index.html"${activePage === "schema" ? ' aria-current="page"' : ""}>${ICON_SCHEMA}<span>Schema</span></a>
+<a href="./lifecycles.html"${activePage === "lifecycles" ? ' aria-current="page"' : ""}>${ICON_LIFECYCLES}<span>Lifecycles</span></a>
+</nav>`
+		: ""
+
+	const diffToggle = diff
+		? `<div class="seg" id="diff-seg" role="radiogroup" aria-label="Diff view">
+<button type="button" role="radio" aria-checked="true" data-diff-toggle="changed">Changed</button>
+<button type="button" role="radio" aria-checked="false" data-diff-toggle="all">All</button>
+</div>`
+		: ""
+
+	const facetFilter =
+		schema.facets && schema.facets.length > 0
+			? `<div class="seg" id="facet-seg" role="radiogroup" aria-label="Filter by category">
+<button type="button" role="radio" aria-checked="true" data-filter="all">All</button>${schema.facets
+					.map(
+						(f) =>
+							`<button type="button" role="radio" aria-checked="false" data-filter="${esc(f.id)}"><span class="dot" style="--facet-hue:${facetHues.get(f.id) ?? 220}"></span>${esc(f.label)}</button>`
+					)
+					.join("")}
+</div>`
+			: ""
+
+	const controls =
+		activePage === "schema"
+			? `<div class="side-controls">
+<label class="search">${ICON_SEARCH}<input id="search" type="search" placeholder="Search tables, columns, enums" autocomplete="off" spellcheck="false" aria-controls="results"><kbd>/</kbd></label>
+${diffToggle}
+${facetFilter}
+<p class="live-count" id="live-count" aria-live="polite"></p>
+</div>`
+			: ""
+
+	return `<button class="side-toggle" id="side-toggle" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="Toggle navigation">${ICON_SIDEBAR}</button>
+<div class="side-backdrop" id="side-backdrop"></div>
+<aside class="sidebar" id="sidebar" aria-label="Navigation">
+<div class="side-brand">${brandLogo}<span class="brand-title" title="${esc(editorial.title)}">${esc(editorial.title)}</span>${diff ? `<span class="diff-pill">Diff</span>` : ""}</div>
+${pageNav}
+${controls}
+${middleHtml}
+<div class="side-foot">
+<button type="button" class="foot-btn" id="comments-btn" aria-expanded="false" aria-controls="comments-pop">${ICON_COMMENT}<span>Comments</span><span class="cmt-count" id="comments-count">0</span></button>
+<button type="button" class="foot-btn" id="copy-comments" title="Copy review comments as Markdown">${ICON_COPY}<span class="copy-label">Copy</span></button>
+<button type="button" class="foot-btn icon-only" id="theme" aria-label="Toggle light or dark theme" title="Toggle theme">${ICON_THEME}</button>
+</div>
+</aside>`
+}
+
+function renderCommentsPopover() {
+	return `<div class="comments-pop" id="comments-pop" role="dialog" aria-label="Review comments" hidden>
+<div class="comments-pop-head"><h4>Review comments</h4><button type="button" data-act="add-general">+ General</button><button type="button" data-act="clear-all" hidden>Clear</button></div>
+<div class="comments-pop-list"></div>
+</div>`
+}
+
+function renderDiffSummary(diff) {
+	if (!diff) return ""
+	const counts = { added: 0, modified: 0, renamed: 0, removed: 0 }
+	for (const t of diff.tables) counts[t.status]++
+	const statParts = [
+		counts.added ? `<span class="dc-add">+${counts.added} added</span>` : "",
+		counts.modified ? `<span class="dc-mod">~${counts.modified} modified</span>` : "",
+		counts.renamed ? `<span class="dc-ren">↻${counts.renamed} renamed</span>` : "",
+		counts.removed ? `<span class="dc-rem">−${counts.removed} removed</span>` : "",
+		diff.enums.length ? `<span>${diff.enums.length} enum${diff.enums.length === 1 ? "" : "s"} changed</span>` : ""
+	].filter(Boolean)
+
+	const diffChar = { added: "+", modified: "~", renamed: "↻", removed: "−" }
+	const jumps = diff.tables
+		.map((t) => `<a class="diff-jump diff-jump-${t.status}" href="#${esc(t.id)}"><span class="out-diff out-diff-${t.status}">${diffChar[t.status]}</span>${esc(t.id)}</a>`)
+		.join("")
+
+	return `<section class="diff-summary" aria-label="Proposed changes">
+<div class="diff-summary-head"><h2>Schema changes</h2><span class="diff-refs">${esc(diff.baseLabel)} → ${esc(diff.nextLabel)}</span></div>
+${diff.summary ? `<p class="diff-prose">${md(diff.summary)}</p>` : ""}
+<p class="diff-counts">${statParts.length ? statParts.join("") : "<span>No structural changes</span>"}</p>
+${jumps ? `<div class="diff-jumps">${jumps}</div>` : ""}
+</section>`
+}
+
+const THEME_BOOT = `<script>(function(){var t=localStorage.getItem("schema-doc:theme");if(t?t==="dark":matchMedia("(prefers-color-scheme: dark)").matches)document.documentElement.classList.add("dark")})()</script>`
+
+function renderPageShell({ title, description, docId, docTitle, hasDiff, body }) {
+	const diffAttrs = hasDiff ? ` data-has-diff="true" data-diff-view="changed"` : ""
+	return `<!doctype html>
+<html lang="en" data-doc-id="${esc(docId)}" data-doc-title="${esc(docTitle)}"${diffAttrs}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)}</title>
+<meta name="description" content="${esc(description)}">
+<link rel="preload" href="./inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./styles.css">
+${THEME_BOOT}
+</head>
+<body>
+${body}
+<script src="./app.js" defer></script>
+</body>
+</html>
+`
+}
+
+function renderFlowSvg(flow) {
+	const nodes =
+		flow.nodes && flow.nodes.length
+			? flow.nodes
+			: flow.steps.map((s, i) => ({ label: s.title, steps: [i + 1] }))
+	const BOX_H = nodes.some((n) => n.sub) ? 58 : 46
+	const GAP = 34
+	const CHAR = 7.6
+	const widths = nodes.map((f) => Math.ceil(Math.max(116, f.label.length * CHAR + 30, (f.sub?.length ?? 0) * 6.5 + 30)))
+	const max = 880
+	const rows = [[]]
+	let x = 0
+	widths.forEach((w, i) => {
+		if (x + w > max && rows.at(-1).length) {
+			rows.push([])
+			x = 0
+		}
+		rows.at(-1).push(i)
+		x += w + GAP
+	})
+	const rowWidth = (r) => r.reduce((s, i) => s + widths[i], 0) + GAP * (r.length - 1)
+	const width = Math.max(...rows.map(rowWidth)) + 4
+	const height = rows.length * BOX_H + (rows.length - 1) * 30 + 4
+	const pos = []
+	rows.forEach((r, ri) => {
+		let cx = 2
+		for (const i of r) {
+			pos[i] = { x: cx, y: 2 + ri * (BOX_H + 30), w: widths[i] }
+			cx += widths[i] + GAP
+		}
+	})
+	const edges = nodes.slice(1).map((_, i) => {
+		const a = pos[i]
+		const b = pos[i + 1]
+		if (a.y === b.y) return `<path class="flow-edge" d="M${a.x + a.w},${a.y + BOX_H / 2} H${b.x - 3}" marker-end="url(#flow-arrow-${esc(flow.id)})"/>`
+		const midY = a.y + BOX_H + 15
+		return `<path class="flow-edge" d="M${a.x + a.w / 2},${a.y + BOX_H} V${midY} H${b.x + b.w / 2} V${b.y - 3}" marker-end="url(#flow-arrow-${esc(flow.id)})"/>`
+	})
+	const boxes = nodes.map((f, i) => {
+		const p = pos[i]
+		const first = f.steps[0]
+		return `<a class="flow-box" href="#${esc(flow.id)}-step-${first}"><rect x="${p.x}" y="${p.y}" width="${p.w}" height="${BOX_H}" rx="8"/><text class="flow-num" x="${p.x + 12}" y="${p.y + 18}">${esc(f.steps.join(", "))}</text><text class="flow-label" x="${p.x + 12}" y="${p.y + 35}">${esc(f.label)}</text>${f.sub ? `<text class="flow-sub" x="${p.x + 12}" y="${p.y + 49}">${esc(f.sub)}</text>` : ""}</a>`
+	})
+	return `<svg class="flow" viewBox="0 0 ${Math.ceil(width)} ${height}" width="${Math.ceil(width)}" role="img" aria-label="${esc(flow.title)} flow">
+<defs><marker id="flow-arrow-${esc(flow.id)}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" class="arrowhead"/></marker></defs>
+${edges.join("")}
+${boxes.join("\n")}
+</svg>`
+}
+
+function linkTablesInText(html, tableMap) {
+	return html.replace(/<code>([A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*)<\/code>/g, (whole, id) =>
+		tableMap.has(id) ? `<a class="tlink" href="./index.html#${esc(id)}"><code>${esc(id)}</code></a>` : whole
+	)
+}
+
+export function renderSite({ schema, editorial, diff = null, lifecycles = null, editorialDir, lifecyclesDir, outDir }) {
+	assertValid("schema", schema, "schema.json")
+	assertValid("editorial", editorial, "editorial.json")
+	if (diff) assertValid("diff", diff, "diff.json")
+	if (lifecycles) assertValid("lifecycles", lifecycles, "lifecycles.json")
+
+	// Prepare combined table map (live tables + any removed tables from diff)
+	const allTables = [...schema.tables]
+	const tableMap = new Map(schema.tables.map((t) => [t.id, t]))
+	const diffTableMap = diff ? new Map(diff.tables.map((t) => [t.id, t])) : null
+	const removedUnplaced = []
+
+	// Clone chapters so we don't mutate caller data
+	const chapters = editorial.chapters.map((ch) => ({
+		...ch,
+		groups: ch.groups.map((g) => ({ ...g, nodes: g.nodes }))
+	}))
+	const placedIds = new Set(chapters.flatMap((ch) => ch.groups.flatMap((g) => nodeTables(g.nodes))))
+
+	if (diff) {
+		for (const td of diff.tables) {
+			if (td.status === "removed" && td.snapshot && !tableMap.has(td.id)) {
+				tableMap.set(td.id, td.snapshot)
+				allTables.push(td.snapshot)
+				if (!placedIds.has(td.id)) removedUnplaced.push(td.id)
+			}
+		}
+		if (removedUnplaced.length) {
+			chapters.push({
+				id: "removed-tables",
+				title: "Removed tables",
+				hue: 25,
+				intro: `Tables present in \`${diff.baseLabel}\` and dropped in \`${diff.nextLabel}\`.`,
+				autoDiagram: false,
+				groups: [{ title: "Removed", nodes: removedUnplaced.map((table) => ({ table })) }]
+			})
+		}
+	}
+
+	const enums = new Map(schema.enums.map((e) => [e.id, e.values]))
+	if (diff) {
+		for (const ed of diff.enums) {
+			if (ed.status === "removed" && ed.values && !enums.has(ed.id)) enums.set(ed.id, ed.values)
+		}
+	}
+
+	const hasFacets = Boolean(schema.facets && schema.facets.length > 0)
+	const facetHues = facetHueMap(schema)
+	const facetLabels = new Map((schema.facets ?? []).map((f) => [f.id, f.label]))
+	const edWithSvg = {
+		...editorial,
+		_logoSvgInline: editorial.logoSvg ? readInlineSvg(editorialDir, editorial.logoSvg) : null
+	}
+
+	const ctx = {
+		schema,
+		editorial: edWithSvg,
+		diff,
+		hasLifecycles: Boolean(lifecycles),
+		allTables,
+		tableMap,
+		notes: editorial.tables,
+		enums,
+		diffTableMap,
+		hasFacets,
+		facetHues,
+		facetLabels
+	}
+
+	// Render chapters
+	const chaptersHtml = chapters.map((ch, i) => {
+		const ids = ch.groups.flatMap((g) => nodeTables(g.nodes))
+		const chHasChanges = diffTableMap ? ch.groups.some((g) => g.nodes.some((n) => nodeHasChanges(n, diffTableMap))) : true
+		const facetCounts = hasFacets
+			? schema.facets
+					.map((f) => ({ f, n: ids.filter((id) => tableMap.get(id)?.facet === f.id).length }))
+					.filter(({ n }) => n > 0)
+					.map(({ f, n }) => `<span class="count"><span class="dot" style="--facet-hue:${facetHues.get(f.id) ?? 220}"></span>${n} ${esc(f.label)}</span>`)
+					.join("")
+			: ""
+
+		const customDiagram = ch.diagramSvg ? readInlineSvg(editorialDir, ch.diagramSvg) : null
+		const wantAuto = ch.autoDiagram ?? !customDiagram
+		const autoDiagram = wantAuto ? renderChapterDiagram(ch, tableMap, editorial.tables, diffTableMap, hasFacets, facetHues) : null
+		const out = outwardRefs(ch, tableMap)
+		const chAnchor = `ch-${ch.id}`
+
+		return `<section class="chapter" id="${esc(chAnchor)}" style="--hue:${ch.hue}"${diffTableMap ? ` data-has-changes="${chHasChanges}"` : ""} data-comment-target="${esc(chAnchor)}" data-comment-kind="chapter" data-comment-label="Chapter ${num(i)} · ${esc(ch.title)}">
+<header class="ch-head">
+<p class="ch-num">Chapter ${num(i)}</p>
+<div class="ch-head-row"><h2>${esc(ch.title)}</h2>${commentBtn(chAnchor, ch.title)}</div>
+<p class="ch-intro">${md(ch.intro)}</p>
+<p class="counts">${facetCounts}<span class="count total">${ids.length} table${ids.length === 1 ? "" : "s"}</span></p>
+</header>
+<div class="cmt-slot"></div>
+${ch.callout ? `<aside class="callout"><h3>${esc(ch.callout.title)}</h3><ul>${ch.callout.lines.map((l) => `<li>${md(l)}</li>`).join("")}</ul></aside>` : ""}
+${customDiagram ? `<figure class="diagram-wrap">${customDiagram}</figure>` : ""}
+${autoDiagram ? `<figure class="diagram-wrap">${autoDiagram}<figcaption><span class="lg"><i class="lg-line"></i>foreign key</span><span class="lg"><i class="lg-line dashed"></i>logical link</span><span class="lg"><i class="lg-bracket"></i>nested sidecar</span></figcaption></figure>` : ""}
+${out.length ? `<p class="outward"><span class="trace-k">References into other chapters</span>${out.map((o) => `<a class="chip" href="#${esc(o.target)}" title="from ${esc(o.from.map(shortName).join(", "))}">${esc(o.target)}</a>`).join("")}</p>` : ""}
+${ch.groups
+	.map((g, gi) => {
+		const gHasChanges = diffTableMap ? g.nodes.some((n) => nodeHasChanges(n, diffTableMap)) : true
+		return `<div class="group" id="${esc(chAnchor)}-${gi + 1}"${diffTableMap ? ` data-has-changes="${gHasChanges}"` : ""}><h3 class="group-title">${esc(g.title)}</h3>
+${g.nodes.map((node) => renderTableBlock(ctx, node, undefined)).join("\n")}
+</div>`
+	})
+	.join("\n")}
+</section>`
+	})
+
+	// Orientation
+	const schemaCounts = schema.schemas
+		.map((s) => ({ s, n: schema.tables.filter((t) => t.schema === s).length }))
+		.filter(({ n }) => n > 0)
+		.map(({ s, n }) => `<span class="count">${n} in <code>${esc(s)}</code></span>`)
+		.join("")
+	const colTotal = schema.tables.reduce((n, t) => n + t.columns.length, 0)
+	const overviewSvg = editorial.overview.svg ? readInlineSvg(editorialDir, editorial.overview.svg) : null
+	const rulesHtml = editorial.overview.rules?.length
+		? `<div class="howto">
+<h2>Conventions</h2>
+<table class="howto-table"><tbody>
+${editorial.overview.rules.map((r) => `<tr><th>${esc(r.term)}</th><td>${md(r.detail)}</td></tr>`).join("\n")}
+</tbody></table>
+<p class="legend"><span class="b b-pk">PK</span>primary key <span class="b b-uq">UQ</span>unique <span class="b b-null">NULL</span>nullable <span class="b b-gen">gen</span>generated <span class="b b-member">member</span>membership <span class="fk">→ table.col</span>foreign key <span class="ext-pill">⇢ name</span>logical or external</p>
+</div>`
+		: `<p class="legend"><span class="b b-pk">PK</span>primary key <span class="b b-uq">UQ</span>unique <span class="b b-null">NULL</span>nullable <span class="b b-gen">gen</span>generated <span class="fk">→ table.col</span>foreign key <span class="ext-pill">⇢ name</span>logical or external</p>`
+
+	const orientationHtml = `<section class="orientation" id="orientation">
+<div class="ori-head">
+<p class="ch-num">Overview</p>
+<h1>${esc(editorial.title)}</h1>
+${editorial.subtitle ? `<p class="ori-sub">${esc(editorial.subtitle)}</p>` : ""}
+<p class="lede">${md(editorial.overview.lead)}</p>
+<p class="counts"><span class="count total">${schema.tables.length} tables</span>${schemaCounts}<span class="count">${schema.enums.length} enums</span><span class="count">${colTotal} columns</span></p>
+</div>
+${renderDiffSummary(diff)}
+${overviewSvg ? `<figure class="arch-wrap">${overviewSvg}</figure>` : ""}
+${rulesHtml}
+</section>`
+
+	// Sidebar outline for index.html
+	const outlineMiddle = `<div class="results" id="results" hidden></div>
+<nav class="outline" id="outline" aria-label="Schema outline">
+<a class="out-top" href="#orientation">Overview</a>
+${chapters
+	.map((ch, i) => {
+		const chHasChanges = diffTableMap ? ch.groups.some((g) => g.nodes.some((n) => nodeHasChanges(n, diffTableMap))) : true
+		return `<details class="out-ch" style="--hue:${ch.hue}"${diffTableMap ? ` data-has-changes="${chHasChanges}"` : ""}><summary><a href="#ch-${esc(ch.id)}" title="${esc(ch.title)}"><span class="out-num">${num(i)}</span><span class="out-ch-title">${esc(ch.title)}</span></a></summary>
+${ch.groups
+	.map((g) => {
+		const gHasChanges = diffTableMap ? g.nodes.some((n) => nodeHasChanges(n, diffTableMap)) : true
+		return `<p class="out-group"${diffTableMap ? ` data-has-changes="${gHasChanges}"` : ""}>${esc(g.title)}</p><ul>${renderOutlineNodes(ctx, g.nodes)}</ul>`
+	})
+	.join("")}
+</details>`
+	})
+	.join("\n")}
+</nav>`
+
+	const enumPayload = Object.fromEntries(schema.enums.map((e) => [e.id, e.values]))
+	const enumDiffPayload = diff ? Object.fromEntries(diff.enums.map((e) => [e.id, e])) : {}
+	const footerText = editorial.footerNote ?? `Static schema documentation (${schema.tables.length} tables, ${colTotal} columns, ${schema.enums.length} enums).`
+
+	const indexBody = `<div class="layout">
+${renderSidebar(ctx, "schema", outlineMiddle)}
+<main class="main" id="main">
+${orientationHtml}
+${chaptersHtml.join("\n")}
+<footer class="foot">${md(footerText)}</footer>
+</main>
+</div>
+<div class="popover" id="enum-pop" role="dialog" aria-modal="false" hidden></div>
+${renderCommentsPopover()}
+<script type="application/json" id="enum-data">${JSON.stringify(enumPayload).replace(/</g, "\\u003c")}</script>
+<script type="application/json" id="enum-diff-data">${JSON.stringify(enumDiffPayload).replace(/</g, "\\u003c")}</script>`
+
+	mkdirSync(outDir, { recursive: true })
+	writeFileSync(
+		join(outDir, "index.html"),
+		renderPageShell({
+			title: `${editorial.title} · Schema`,
+			description: editorial.overview.lead,
+			docId: editorial.docId,
+			docTitle: editorial.title,
+			hasDiff: Boolean(diff),
+			body: indexBody
+		})
+	)
+
+	// Optional lifecycles page
+	if (lifecycles) {
+		const pill = (id, verb) => {
+			const t = tableMap.get(id)
+			const facet = t?.facet
+			const dot = hasFacets && facet ? `<span class="dot" style="--facet-hue:${facetHues.get(facet) ?? 220}"></span>` : ""
+			return `<a class="tpill ${verb}" href="./index.html#${esc(id)}" title="${verb === "writes" ? "Writes" : "Reads"} ${esc(id)}">${dot}${esc(id)}</a>`
+		}
+		const flowsHtml = lifecycles.flows.map((flow, i) => {
+			const svg = flow.diagramSvg ? readInlineSvg(lifecyclesDir, flow.diagramSvg) : renderFlowSvg(flow)
+			return `<section class="lc" id="${esc(flow.id)}">
+<header class="lc-head"><p class="ch-num">Lifecycle ${num(i)}</p><h2>${esc(flow.title)}</h2><p class="ch-intro">${linkTablesInText(md(flow.summary), tableMap)}</p></header>
+<figure class="flow-wrap">${svg}</figure>
+<ol class="steps">
+${flow.steps
+	.map((s, si) => {
+		const stepId = `${flow.id}-step-${si + 1}`
+		return `<li class="step" id="${esc(stepId)}" data-comment-target="${esc(stepId)}" data-comment-kind="step" data-comment-label="${esc(flow.title)} · Step ${si + 1}: ${esc(s.title)}"><div class="step-num">${si + 1}</div><div class="step-body">
+<div class="step-head"><h3>${esc(s.title)}${s.via ? ` <span class="via">${md(s.via)}</span>` : ""}</h3>${commentBtn(stepId, `${flow.title} step ${si + 1}`)}</div>
+<p>${linkTablesInText(md(s.detail), tableMap)}</p>
+<div class="cmt-slot"></div>
+${(s.writes?.length || s.reads?.length) ? `<div class="trace">${s.writes?.length ? `<span class="trace-k">writes</span>${s.writes.map((id) => pill(id, "writes")).join("")}` : ""}${s.reads?.length ? `<span class="trace-k">reads</span>${s.reads.map((id) => pill(id, "reads")).join("")}` : ""}</div>` : ""}
+</div></li>`
+	})
+	.join("\n")}
+</ol>
+</section>`
+		})
+		const calloutsHtml = (lifecycles.callouts ?? []).map(
+			(c) => `<section class="lc derived" id="${esc(c.id)}"><aside class="callout"><h3>${esc(c.title)}</h3><ul>${c.items.map((it) => `<li>${it.label ? `<strong>${esc(it.label)}:</strong> ` : ""}${linkTablesInText(md(it.detail), tableMap)}</li>`).join("")}</ul></aside></section>`
+		)
+
+		const lcToc = `<nav class="lc-toc" aria-label="Lifecycles">
+${lifecycles.flows.map((f, i) => `<a href="#${esc(f.id)}"><span class="out-num">${num(i)}</span><span>${esc(f.title)}</span></a>`).join("\n")}
+${(lifecycles.callouts ?? []).map((c) => `<a href="#${esc(c.id)}"><span class="out-num"></span><span>${esc(c.title)}</span></a>`).join("\n")}
+</nav>`
+
+		const lcBody = `<div class="layout">
+${renderSidebar(ctx, "lifecycles", lcToc)}
+<main class="lc-main">
+<header class="lc-page-head"><h1>${esc(lifecycles.title ?? "Lifecycles")}</h1>${lifecycles.intro ? `<p class="lede">${md(lifecycles.intro)}</p>` : ""}</header>
+${flowsHtml.join("\n")}
+${calloutsHtml.join("\n")}
+</main>
+</div>
+${renderCommentsPopover()}`
+
+		writeFileSync(
+			join(outDir, "lifecycles.html"),
+			renderPageShell({
+				title: `${editorial.title} · Lifecycles`,
+				description: lifecycles.intro ?? `End-to-end lifecycles for ${editorial.title}.`,
+				docId: editorial.docId,
+				docTitle: editorial.title,
+				hasDiff: Boolean(diff),
+				body: lcBody
+			})
+		)
+	}
+
+	for (const asset of ["styles.css", "app.js", "inter-latin-wght-normal.woff2"]) {
+		copyFileSync(join(ASSETS_DIR, asset), join(outDir, asset))
+	}
+}
+
+function parseArgs(argv) {
+	const opts = { schema: null, editorial: null, diff: null, lifecycles: null, out: null }
+	for (let i = 0; i < argv.length; i++) {
+		const a = argv[i]
+		if (a === "--schema") opts.schema = argv[++i]
+		else if (a === "--editorial") opts.editorial = argv[++i]
+		else if (a === "--diff") opts.diff = argv[++i]
+		else if (a === "--lifecycles") opts.lifecycles = argv[++i]
+		else if (a === "--out") opts.out = argv[++i]
+		else if (a === "-h" || a === "--help") {
+			console.log(
+				"Usage: node render.mjs --schema <schema.json> --editorial <editorial.json> [--diff <diff.json>] [--lifecycles <lifecycles.json>] --out <site-dir>"
+			)
+			process.exit(0)
+		} else {
+			throw new Error(`Unknown argument: ${a}`)
+		}
+	}
+	if (!opts.schema || !opts.editorial || !opts.out) throw new Error("Required: --schema, --editorial, --out")
+	return opts
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+	const opts = parseArgs(process.argv.slice(2))
+	const schema = JSON.parse(readFileSync(opts.schema, "utf8"))
+	const editorial = JSON.parse(readFileSync(opts.editorial, "utf8"))
+	const diff = opts.diff ? JSON.parse(readFileSync(opts.diff, "utf8")) : null
+	const lifecycles = opts.lifecycles ? JSON.parse(readFileSync(opts.lifecycles, "utf8")) : null
+	renderSite({
+		schema,
+		editorial,
+		diff,
+		lifecycles,
+		editorialDir: dirname(resolve(opts.editorial)),
+		lifecyclesDir: opts.lifecycles ? dirname(resolve(opts.lifecycles)) : null,
+		outDir: resolve(opts.out)
+	})
+	console.log(`[render] built ${opts.out} (${lifecycles ? "index.html + lifecycles.html" : "index.html"})`)
+}

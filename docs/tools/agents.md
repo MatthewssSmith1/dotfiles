@@ -41,7 +41,7 @@ Apply and removal retire the exact link left by the earlier single `settings.jso
 
 ## Personal Skills
 
-The globally deployed universal inventory is `discuss`, `grilling`, `handoff`, `mockup`, `retro`, `writing-for-agents`, and `setup-repo-skills`; Claude sees the same directories through exact aliases. The Claude-only inventory is `delegate`, with its references `codex.md`, `opencode.md`, and `parallel-worktrees.md`; see [pstack and delegate](#pstack-and-delegate). Their complete contents live in [`packages/common/agents`](../../packages/common/agents) and change through normal Git review. The repository-local `applying-dotfiles` and `updating-dependencies` skills remain project-scoped.
+The globally deployed universal inventory is `discuss`, `grilling`, `handoff`, `mockup`, `retro`, `schema-doc`, `writing-for-agents`, and `setup-repo-skills`; Claude sees the same directories through exact aliases. The Claude-only inventory is `delegate`, with its references `codex.md`, `opencode.md`, and `parallel-worktrees.md`; see [pstack and delegate](#pstack-and-delegate). Their complete contents live in [`packages/common/agents`](../../packages/common/agents) and change through normal Git review. The repository-local `applying-dotfiles` and `updating-dependencies` skills remain project-scoped.
 
 [`scripts/agent-skills`](../../scripts/agent-skills) verifies the package inventory, skill frontmatter, regular-file structure, and file modes offline. It does not use a separate lock or schema and does not fetch or update skills.
 
@@ -59,6 +59,8 @@ Agents owns its model rule, `~/.claude/rules/pstack-models.md`, which Claude loa
 - **personal** or unset: `codex -p subagent exec` on the ChatGPT login (GPT only; Gemini seats drop out).
 
 Each `delegate` reference file is the single place that maps a family to a concrete model, so a model refresh edits only that file. `/pstack:setup-pstack` writes through the rule's link into the repository and drops values it cannot detect; review its diff and restore the family values.
+
+OpenCode wires pstack independently from the host checkout at `~/.local/share/cursor-plugins` and runs multi-model panels natively on work without `delegate`; see [OpenCode](opencode.md#reviewed-behavior).
 
 ## Lifecycle
 

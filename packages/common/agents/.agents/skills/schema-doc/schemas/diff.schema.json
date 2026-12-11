@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "diff.schema.json",
+  "title": "SchemaDiff",
+  "description": "Deterministic diff emitted by diff.mjs comparing a base and next SchemaModel.",
+  "type": "object",
+  "required": ["baseLabel", "nextLabel", "tables", "enums"],
+  "additionalProperties": false,
+  "properties": {
+    "baseLabel": { "type": "string", "minLength": 1 },
+    "nextLabel": { "type": "string", "minLength": 1 },
+    "summary": { "type": "string" },
+    "tables": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/tableDiff" }
+    },
+    "enums": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/enumDiff" }
+    }
+  },
+  "$defs": {
+    "columnDiff": {
+      "type": "object",
+      "required": ["name", "status"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "status": { "type": "string", "enum": ["added", "removed", "modified", "renamed"] },
+        "previousName": { "type": "string" },
+        "snapshot": { "type": "object" },
+        "changes": { "type": "object" }
+      }
+    },
+    "fkDiff": {
+      "type": "object",
+      "required": ["status", "name", "summary"],
+      "additionalProperties": false,
+      "properties": {
+        "status": { "type": "string", "enum": ["added", "removed", "modified"] },
+        "name": { "type": "string", "minLength": 1 },
+        "summary": { "type": "string", "minLength": 1 },
+        "previousSummary": { "type": "string" },
+        "columns": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "constraintDiff": {
+      "type": "object",
+      "required": ["status", "name", "sql"],
+      "additionalProperties": false,
+      "properties": {
+        "status": { "type": "string", "enum": ["added", "removed", "modified"] },
+        "name": { "type": "string", "minLength": 1 },
+        "kind": { "type": "string" },
+        "sql": { "type": "string", "minLength": 1 },
+        "previousSql": { "type": "string" }
+      }
+    },
+    "tableDiff": {
+      "type": "object",
+      "required": ["id", "status"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[^.]+\\.[^.]+$" },
+        "status": { "type": "string", "enum": ["added", "removed", "modified", "renamed"] },
+        "previousId": { "type": "string", "pattern": "^[^.]+\\.[^.]+$" },
+        "snapshot": { "type": "object" },
+        "facetChange": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "from": { "type": "string" },
+            "to": { "type": "string" }
+          }
+        },
+        "columns": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/columnDiff" }
+        },
+        "foreignKeys": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/fkDiff" }
+        },
+        "constraints": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/constraintDiff" }
+        }
+      }
+    },
+    "enumDiff": {
+      "type": "object",
+      "required": ["id", "status"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[^.]+\\.[^.]+$" },
+        "status": { "type": "string", "enum": ["added", "removed", "modified"] },
+        "values": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "addedValues": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "removedValues": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,166 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "editorial.schema.json",
+  "title": "EditorialModel",
+  "description": "Human-facing chapters, sidecar nesting, table/column prose, and optional custom SVG slots.",
+  "type": "object",
+  "required": ["docId", "title", "overview", "chapters", "tables"],
+  "additionalProperties": false,
+  "properties": {
+    "docId": {
+      "type": "string",
+      "description": "Stable slug used to namespace localStorage review comments.",
+      "pattern": "^[a-z0-9][a-z0-9._-]*$"
+    },
+    "title": { "type": "string", "minLength": 1 },
+    "subtitle": { "type": "string" },
+    "logoSvg": {
+      "type": "string",
+      "description": "Optional relative path (from editorial.json directory) to a small inline SVG mark."
+    },
+    "footerNote": { "type": "string" },
+    "overview": {
+      "type": "object",
+      "required": ["lead"],
+      "additionalProperties": false,
+      "properties": {
+        "lead": { "type": "string", "minLength": 1 },
+        "svg": {
+          "type": "string",
+          "description": "Optional relative path (from editorial.json directory) to a custom interactive System Map SVG."
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["term", "detail"],
+            "additionalProperties": false,
+            "properties": {
+              "term": { "type": "string", "minLength": 1 },
+              "detail": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
+    },
+    "chapters": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/chapter" }
+    },
+    "tables": {
+      "type": "object",
+      "description": "Map of tableId (schema.table) to table notes.",
+      "additionalProperties": { "$ref": "#/$defs/tableNote" }
+    }
+  },
+  "$defs": {
+    "node": {
+      "type": "object",
+      "required": ["table"],
+      "additionalProperties": false,
+      "properties": {
+        "table": { "type": "string", "pattern": "^[^.]+\\.[^.]+$" },
+        "relationLabel": { "type": "string" },
+        "children": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/node" }
+        }
+      }
+    },
+    "group": {
+      "type": "object",
+      "required": ["title", "nodes"],
+      "additionalProperties": false,
+      "properties": {
+        "title": { "type": "string", "minLength": 1 },
+        "nodes": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/node" }
+        }
+      }
+    },
+    "chapter": {
+      "type": "object",
+      "required": ["id", "title", "hue", "intro", "groups"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
+        "title": { "type": "string", "minLength": 1 },
+        "hue": { "type": "number", "minimum": 0, "maximum": 360 },
+        "intro": { "type": "string", "minLength": 1 },
+        "diagramSvg": {
+          "type": "string",
+          "description": "Optional relative path to a custom interactive SVG for this chapter."
+        },
+        "autoDiagram": {
+          "type": "boolean",
+          "description": "Whether to emit the auto-generated relationship diagram. Defaults to true when diagramSvg is absent, false when present."
+        },
+        "callout": {
+          "type": "object",
+          "required": ["title", "lines"],
+          "additionalProperties": false,
+          "properties": {
+            "title": { "type": "string", "minLength": 1 },
+            "lines": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "groups": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/group" }
+        },
+        "layout": {
+          "type": "array",
+          "description": "Optional column grouping of group indices (e.g. [[0, 1], [2]]). Auto-balanced when omitted.",
+          "items": {
+            "type": "array",
+            "items": { "type": "integer", "minimum": 0 }
+          }
+        }
+      }
+    },
+    "link": {
+      "type": "object",
+      "required": ["column", "kind", "label"],
+      "additionalProperties": false,
+      "properties": {
+        "column": { "type": "string", "minLength": 1 },
+        "kind": { "type": "string", "enum": ["external", "logical"] },
+        "label": { "type": "string", "minLength": 1 },
+        "target": { "type": "string", "pattern": "^[^.]+\\.[^.]+$" }
+      }
+    },
+    "tableNote": {
+      "type": "object",
+      "required": ["summary", "columns"],
+      "additionalProperties": false,
+      "properties": {
+        "summary": { "type": "string", "minLength": 1 },
+        "columns": {
+          "type": "object",
+          "additionalProperties": { "type": "string", "minLength": 1 }
+        },
+        "links": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/link" }
+        },
+        "constraints": {
+          "type": "object",
+          "additionalProperties": { "type": "string", "minLength": 1 }
+        },
+        "changeNote": { "type": "string" },
+        "columnChangeNotes": {
+          "type": "object",
+          "additionalProperties": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}

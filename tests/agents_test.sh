@@ -16,6 +16,7 @@ readonly MANAGED_SKILLS=(
   handoff
   mockup
   retro
+  schema-doc
   setup-repo-skills
   writing-for-agents
 )
@@ -32,6 +33,22 @@ readonly MANAGED_SKILL_FILES=(
   mockup/shadcn.css
   retro/SKILL.md
   retro/agents/openai.yaml
+  schema-doc/SKILL.md
+  schema-doc/agents/openai.yaml
+  schema-doc/assets/app.js
+  schema-doc/assets/inter-latin-wght-normal.woff2
+  schema-doc/assets/styles.css
+  schema-doc/diagram-kit.md
+  schema-doc/editorial-guide.md
+  schema-doc/schemas/diff.schema.json
+  schema-doc/schemas/editorial.schema.json
+  schema-doc/schemas/lifecycles.schema.json
+  schema-doc/schemas/schema.schema.json
+  schema-doc/scripts/diff.mjs
+  schema-doc/scripts/extract-pg.mjs
+  schema-doc/scripts/render.mjs
+  schema-doc/scripts/validate.mjs
+  schema-doc/scripts/verify.mjs
   setup-repo-skills/SKILL.md
   setup-repo-skills/agents/openai.yaml
   setup-repo-skills/template/.agents/skills/domain-language/GLOSSARY-FORMAT.md
@@ -47,9 +64,9 @@ readonly MANAGED_SKILL_FILES=(
   setup-repo-skills/template/GLOSSARY.md
   setup-repo-skills/template/docs/adr/AGENTS.md
   setup-repo-skills/template/docs/bdr/AGENTS.md
-  writing-for-agents/SKILL-MECHANICS.md
   writing-for-agents/SKILL.md
   writing-for-agents/agents/openai.yaml
+  writing-for-agents/skill-mechanics.md
 )
 readonly CLAUDE_SKILLS=(
   delegate

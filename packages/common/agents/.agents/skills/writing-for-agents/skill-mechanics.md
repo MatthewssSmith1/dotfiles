@@ -1,6 +1,10 @@
 # Skill mechanics
 
-The skill-specific branch of [`writing-for-agents`](SKILL.md): what changes when the document is a skill (frontmatter, the invocation choice, and router skills). Everything else about writing it is the universal reference in `SKILL.md`.
+The skill-specific branch of [`writing-for-agents`](SKILL.md): what changes when the document is a skill (frontmatter, invocation choice, file naming, and router skills). Everything else about writing it is the universal reference in `SKILL.md`.
+
+## File naming
+
+Keep the entry file uppercase (`SKILL.md`). Name sibling markdown files inside a skill directory in `kebab-case.md` (for example `skill-mechanics.md`, `editorial-guide.md`).
 
 ## Invocation
 

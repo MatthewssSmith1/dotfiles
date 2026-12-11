@@ -1,0 +1,3 @@
+interface:
+  display_name: "Schema Doc"
+  short_description: "Generate interactive static DB schema docs, diffs, and reviewable diagrams"

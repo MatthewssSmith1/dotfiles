@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schema.schema.json",
+  "title": "SchemaModel",
+  "description": "Extracted database schema emitted by extract-pg.mjs, a repo adapter, or semantic derivation.",
+  "type": "object",
+  "required": ["schemas", "enums", "tables"],
+  "additionalProperties": false,
+  "properties": {
+    "schemas": {
+      "type": "array",
+      "description": "Database schema namespaces present in this model (e.g. [\"public\"] or [\"core\", \"agent\"]).",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "facets": {
+      "type": "array",
+      "description": "Optional domain categories for tables (e.g. fact / projection / probed). Sidebar filter renders only when non-empty.",
+      "items": { "$ref": "#/$defs/facet" }
+    },
+    "enums": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/enum" }
+    },
+    "tables": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/table" }
+    }
+  },
+  "$defs": {
+    "facet": {
+      "type": "object",
+      "required": ["id", "label"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$" },
+        "label": { "type": "string", "minLength": 1 },
+        "hue": { "type": "number", "minimum": 0, "maximum": 360 },
+        "description": { "type": "string" }
+      }
+    },
+    "enum": {
+      "type": "object",
+      "required": ["id", "schema", "name", "values"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[^.]+\\.[^.]+$" },
+        "schema": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "values": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "column": {
+      "type": "object",
+      "required": ["name", "type", "notNull", "pk", "unique"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "type": { "type": "string", "minLength": 1 },
+        "enum": { "type": "string", "pattern": "^[^.]+\\.[^.]+$" },
+        "notNull": { "type": "boolean" },
+        "pk": { "type": "boolean" },
+        "unique": { "type": "boolean" },
+        "generated": { "type": "string" },
+        "default": { "type": "string" },
+        "member": { "type": "boolean" },
+        "bounds": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "sourceDoc": { "type": "string" }
+      }
+    },
+    "unique": {
+      "type": "object",
+      "required": ["name", "columns"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "columns": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "foreignKey": {
+      "type": "object",
+      "required": ["name", "columns", "target", "targetColumns"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "columns": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "target": { "type": "string", "pattern": "^[^.]+\\.[^.]+$" },
+        "targetColumns": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "constraint": {
+      "type": "object",
+      "required": ["kind", "name", "sql"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["check", "unique-index", "exclude", "trigger", "other"]
+        },
+        "name": { "type": "string", "minLength": 1 },
+        "sql": { "type": "string", "minLength": 1 }
+      }
+    },
+    "inboundRef": {
+      "type": "object",
+      "required": ["from", "fk", "columns"],
+      "additionalProperties": false,
+      "properties": {
+        "from": { "type": "string", "pattern": "^[^.]+\\.[^.]+$" },
+        "fk": { "type": "string", "minLength": 1 },
+        "columns": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "table": {
+      "type": "object",
+      "required": ["id", "schema", "name", "columns", "primaryKey", "uniques", "foreignKeys", "constraints"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[^.]+\\.[^.]+$" },
+        "schema": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "facet": { "type": "string", "minLength": 1 },
+        "columns": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/column" }
+        },
+        "primaryKey": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "uniques": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/unique" }
+        },
+        "foreignKeys": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/foreignKey" }
+        },
+        "constraints": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/constraint" }
+        },
+        "inboundRefs": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/inboundRef" }
+        },
+        "sourceDoc": { "type": "string" }
+      }
+    }
+  }
+}
