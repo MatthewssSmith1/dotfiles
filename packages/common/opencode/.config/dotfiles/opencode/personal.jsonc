@@ -2,7 +2,18 @@
   "$schema": "https://opencode.ai/config.json",
   "update": "disable",
   "plugins": ["-opencode.config.compatibility", "{env:DOTFILES_OPENCODE_PLUGIN_DIR}"],
-  "skills": ["{env:HOME}/.agents/skills"],
+  "skills": [
+    "{env:HOME}/.agents/skills"
+  ],
+  "experimental": {
+    "todo": true
+  },
+  "commands": {
+    "pstack": {
+      "description": "Run a task using pstack playbooks and engineering rigor",
+      "template": "Load the `pstack` skill with the `skill` tool (`id: \"pstack\"`), then apply it to the request below.\n\n$ARGUMENTS"
+    }
+  },
   "permissions": [
     {"action": "posthog_*", "resource": "*", "effect": "deny"}
   ],

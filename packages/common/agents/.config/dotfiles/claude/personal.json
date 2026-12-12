@@ -7,5 +7,12 @@
   "autoMemoryEnabled": false,
   "env": {
     "DOTFILES_CLAUDE_PROFILE": "personal"
+  },
+  "permissions": {
+    "allow": [
+      "Read(~/.agents/skills/**)",
+      "Read(~/.config/dotfiles/agents/**)",
+      "Read(~/dotfiles/packages/common/agents/**)"
+    ]
   }
 }

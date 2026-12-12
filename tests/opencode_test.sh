@@ -57,23 +57,31 @@ personal_profile="$REPO_DIR/packages/common/opencode/.config/dotfiles/opencode/p
 work_profile="$REPO_DIR/packages/common/opencode/.config/dotfiles/opencode/work.jsonc"
 cli_profile="$REPO_DIR/packages/common/opencode/.config/dotfiles/opencode/cli.json"
 jq -e '
-  (has("providers") | not) and (has("model") | not) and
+  (has("providers") | not) and (has("model") | not) and (has("instructions") | not) and
   .update == "disable" and
   .plugins == ["-opencode.config.compatibility", "{env:DOTFILES_OPENCODE_PLUGIN_DIR}"] and
   .skills == ["{env:HOME}/.agents/skills"] and
+  .experimental == {"todo": true} and
+  (.commands.pstack.description | type == "string" and length > 0) and
+  (.commands.pstack.template | contains("pstack") and contains("$ARGUMENTS")) and
   .agents.build.color == "#7aa2f7" and .agents.plan.color == "#ff9e64" and
   .agents.explore.model == "openai/gpt-6.1-sol-fast#medium" and
   .agents.general.model == "openai/gpt-6.1-sol-fast#medium" and
   .agents.compaction.model == "openai/gpt-6.1-sol-fast#medium" and
   .agents.title.model == "openai/gpt-6-luna#low" and
   .agents.posthog.model == "openai/gpt-6.1-sol#low" and
+  (.agents | has("poteto-agent") | not) and
+  (.agents | has("comment-sicko") | not) and
   .mcp.servers.posthog == {"type":"remote","url":"https://mcp.posthog.com/mcp","disabled":false,"codemode":false} and
   (.agents.posthog.system | type == "string" and length > 0)
 ' "$personal_profile" >/dev/null || fail 'personal OpenCode native ChatGPT OAuth profile drifted'
 jq -e -s '
   .[0] as $personal | .[1] as $work |
   ($work | has("model") | not) and
+  ($work | has("instructions") | not) and
   $work.permissions == $personal.permissions and
+  $work.experimental == $personal.experimental and
+  $work.commands == $personal.commands and
   ($work.agents | del(.explore, .general, .compaction, .title, .posthog, .review)) ==
     ($personal.agents | del(.explore, .general, .compaction, .title, .posthog)) and
   ($work.agents.posthog | del(.model, .permissions)) == ($personal.agents.posthog | del(.model, .permissions)) and
@@ -308,8 +316,8 @@ cp -a "$home/.config/opencode/." "$TEST_ROOT/removal-config"
 expect_success "$home" "$ubuntu" "$DOTFILES" remove opencode
 for path in \
   .config/dotfiles/opencode/personal.jsonc \
-   .config/dotfiles/opencode/cli.json \
-   .config/dotfiles/opencode/runtime/index.js \
+  .config/dotfiles/opencode/cli.json \
+  .config/dotfiles/opencode/runtime/index.js \
   .config/dotfiles/opencode/work.jsonc \
   .local/bin/opencode-personal \
   .local/bin/opencode-work \
@@ -346,12 +354,14 @@ expect_success "$default_home" "$ubuntu" "$DOTFILES" remove
   fail 'default removal retained optional links or removed native executable'
 pass
 
-# Retire only exact trial links, retaining runtime/history and unrelated files.
+# Retire only exact trial and retired pstack links, retaining runtime/history and unrelated files.
 trial="$(new_home trial-retirement)"
 seed_native_home "$trial"
-mkdir -p "$trial/.config/dotfiles/opencode/v2-shell" "$trial/.local/share/opencode-v2/personal" "$trial/.local/share/opencode-v2-runtime"
+mkdir -p "$trial/.config/dotfiles/opencode/v2-shell" "$trial/.config/dotfiles/opencode/pstack" "$trial/.local/share/opencode-v2/personal" "$trial/.local/share/opencode-v2-runtime"
 for path in .config/dotfiles/opencode/tui.jsonc .config/dotfiles/opencode/v2-cli.json \
-  .config/dotfiles/opencode/v2-personal.jsonc .config/dotfiles/opencode/v2-shell/index.js .local/bin/opencode-v2; do
+  .config/dotfiles/opencode/v2-personal.jsonc .config/dotfiles/opencode/v2-shell/index.js .local/bin/opencode-v2 \
+  .config/dotfiles/opencode/pstack/adapter.md .config/dotfiles/opencode/pstack/models-personal.md \
+  .config/dotfiles/opencode/pstack/models-work.md; do
   ln -s "$REPO_DIR/packages/common/opencode/$path" "$trial/$path"
 done
 printf 'history\n' > "$trial/.local/share/opencode-v2/personal/history"
@@ -360,8 +370,10 @@ printf 'unrelated\n' > "$trial/.config/dotfiles/opencode/v2-shell/unrelated"
 expect_failure 'legacy managed OpenCode links remain' "$trial" "$ubuntu" "$DOTFILES" check opencode
 expect_success "$trial" "$ubuntu" "$DOTFILES" apply opencode
 for path in .config/dotfiles/opencode/tui.jsonc .config/dotfiles/opencode/v2-cli.json \
-  .config/dotfiles/opencode/v2-personal.jsonc .config/dotfiles/opencode/v2-shell/index.js .local/bin/opencode-v2; do
-  [[ ! -e "$trial/$path" && ! -L "$trial/$path" ]] || fail "retained trial link: $path"
+  .config/dotfiles/opencode/v2-personal.jsonc .config/dotfiles/opencode/v2-shell/index.js .local/bin/opencode-v2 \
+  .config/dotfiles/opencode/pstack/adapter.md .config/dotfiles/opencode/pstack/models-personal.md \
+  .config/dotfiles/opencode/pstack/models-work.md .config/dotfiles/opencode/pstack; do
+  [[ ! -e "$trial/$path" && ! -L "$trial/$path" ]] || fail "retained trial or pstack link: $path"
 done
 expect_success "$trial" "$ubuntu" "$DOTFILES" check opencode
 expect_success "$trial" "$ubuntu" "$DOTFILES" remove opencode

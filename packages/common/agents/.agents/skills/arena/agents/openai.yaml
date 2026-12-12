@@ -1,0 +1,3 @@
+interface:
+  display_name: "Arena"
+  short_description: "Race parallel candidate agents, cross-judge, pick a base, and graft"

@@ -1,0 +1,3 @@
+interface:
+  display_name: "Unslop"
+  short_description: "Strip AI writing patterns and filler from prose"

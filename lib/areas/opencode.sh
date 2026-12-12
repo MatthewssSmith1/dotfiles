@@ -36,7 +36,10 @@ opencode_legacy_links_present() {
   local target
   for target in .config/dotfiles/opencode/tui.jsonc \
     .config/dotfiles/opencode/v2-cli.json .config/dotfiles/opencode/v2-personal.jsonc \
-    .config/dotfiles/opencode/v2-shell/index.js .local/bin/opencode-v2; do
+    .config/dotfiles/opencode/v2-shell/index.js .local/bin/opencode-v2 \
+    .config/dotfiles/opencode/pstack/adapter.md \
+    .config/dotfiles/opencode/pstack/models-personal.md \
+    .config/dotfiles/opencode/pstack/models-work.md; do
     opencode_legacy_link_is_exact "$target" "$target" && return 0
   done
   opencode_legacy_link_is_exact .config/opencode/base.jsonc .config/opencode/base.jsonc ||
@@ -56,6 +59,9 @@ remove_opencode_legacy_links() {
     '.config/dotfiles/opencode/v2-personal.jsonc .config/dotfiles/opencode/v2-personal.jsonc'
     '.config/dotfiles/opencode/v2-shell/index.js .config/dotfiles/opencode/v2-shell/index.js'
     '.local/bin/opencode-v2 .local/bin/opencode-v2'
+    '.config/dotfiles/opencode/pstack/adapter.md .config/dotfiles/opencode/pstack/adapter.md'
+    '.config/dotfiles/opencode/pstack/models-personal.md .config/dotfiles/opencode/pstack/models-personal.md'
+    '.config/dotfiles/opencode/pstack/models-work.md .config/dotfiles/opencode/pstack/models-work.md'
     '.config/opencode/base.jsonc .config/opencode/base.jsonc'
     '.config/opencode/dotfiles-tui.jsonc .config/opencode/dotfiles-tui.jsonc'
     '.config/opencode/profiles/personal.jsonc .config/opencode/profiles/personal.jsonc'
@@ -68,6 +74,7 @@ remove_opencode_legacy_links() {
     read -r target source <<< "$target_source"
     opencode_legacy_link_is_exact "$target" "$source" && rm -- "$HOME/$target"
   done
+  rmdir -- "$HOME/.config/dotfiles/opencode/pstack" 2>/dev/null || true
   return 0
 }
 

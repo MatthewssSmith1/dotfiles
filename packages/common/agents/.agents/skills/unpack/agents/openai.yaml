@@ -1,0 +1,3 @@
+interface:
+  display_name: "Unpack"
+  short_description: "Explain a concept or reply in plain language"

@@ -19,5 +19,12 @@
     "claude-sonnet-5-5": "claude-group/claude-sonnet-5-5",
     "claude-haiku-5-5": "claude-group/claude-haiku-5-5",
     "claude-fable-5-2": "claude-group/claude-fable-5-2"
+  },
+  "permissions": {
+    "allow": [
+      "Read(~/.agents/skills/**)",
+      "Read(~/.config/dotfiles/agents/**)",
+      "Read(~/dotfiles/packages/common/agents/**)"
+    ]
   }
 }

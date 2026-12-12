@@ -11,16 +11,22 @@ CAPTURE_PATH_PREFIX="$fake_bin"
 host="$(make_host agents linux)"
 
 readonly MANAGED_SKILLS=(
+  arena
   discuss
   grilling
   handoff
   mockup
+  pstack
   retro
   schema-doc
   setup-repo-skills
+  unpack
+  unslop
   writing-for-agents
 )
 readonly MANAGED_SKILL_FILES=(
+  arena/SKILL.md
+  arena/agents/openai.yaml
   discuss/SKILL.md
   discuss/agents/openai.yaml
   grilling/SKILL.md
@@ -31,6 +37,68 @@ readonly MANAGED_SKILL_FILES=(
   mockup/agents/openai.yaml
   mockup/controls.js
   mockup/shadcn.css
+  pstack/SKILL.md
+  pstack/agents/openai.yaml
+  pstack/playbooks/autonomous-run.md
+  pstack/playbooks/babysit.md
+  pstack/playbooks/bug-fix.md
+  pstack/playbooks/eval.md
+  pstack/playbooks/feature.md
+  pstack/playbooks/hillclimb.md
+  pstack/playbooks/investigation.md
+  pstack/playbooks/multi-phase-plan.md
+  pstack/playbooks/opening-a-pr.md
+  pstack/playbooks/pause-safely.md
+  pstack/playbooks/perf-issue.md
+  pstack/playbooks/prototype.md
+  pstack/playbooks/refactoring.md
+  pstack/playbooks/runtime-forensics.md
+  pstack/playbooks/session-pickup.md
+  pstack/playbooks/shipping.md
+  pstack/playbooks/trace-forensics.md
+  pstack/playbooks/visual-parity.md
+  pstack/playbooks/worktree-cleanup.md
+  pstack/principles/attack-the-premise.md
+  pstack/principles/boundary-discipline.md
+  pstack/principles/build-the-lever.md
+  pstack/principles/encode-lessons-in-structure.md
+  pstack/principles/exhaust-the-design-space.md
+  pstack/principles/experience-first.md
+  pstack/principles/explain-the-number.md
+  pstack/principles/fix-root-causes.md
+  pstack/principles/foundational-thinking.md
+  pstack/principles/guard-the-context-window.md
+  pstack/principles/laziness-protocol.md
+  pstack/principles/make-operations-idempotent.md
+  pstack/principles/migrate-callers-then-delete-legacy-apis.md
+  pstack/principles/minimize-reader-load.md
+  pstack/principles/model-the-domain.md
+  pstack/principles/never-block-on-the-human.md
+  pstack/principles/outcome-oriented-execution.md
+  pstack/principles/prove-it-works.md
+  pstack/principles/redesign-from-first-principles.md
+  pstack/principles/separate-before-serializing-shared-state.md
+  pstack/principles/sequence-verifiable-units.md
+  pstack/principles/subtract-before-you-add.md
+  pstack/principles/test-behavior-not-implementation.md
+  pstack/principles/type-system-discipline.md
+  pstack/references/architect.md
+  pstack/references/benchmark-checklist.md
+  pstack/references/blast-radius.md
+  pstack/references/comment-sicko.md
+  pstack/references/how.md
+  pstack/references/interrogate.md
+  pstack/references/no-comments.md
+  pstack/references/reframe.md
+  pstack/references/setup-models.md
+  pstack/references/sharpen.md
+  pstack/references/swarm.md
+  pstack/references/tdd.md
+  pstack/references/technical-writing.md
+  pstack/references/typescript-best-practices.md
+  pstack/references/why.md
+  pstack/upstream.md
+  pstack/worker.md
   retro/SKILL.md
   retro/agents/openai.yaml
   schema-doc/SKILL.md
@@ -64,6 +132,10 @@ readonly MANAGED_SKILL_FILES=(
   setup-repo-skills/template/GLOSSARY.md
   setup-repo-skills/template/docs/adr/AGENTS.md
   setup-repo-skills/template/docs/bdr/AGENTS.md
+  unpack/SKILL.md
+  unpack/agents/openai.yaml
+  unslop/SKILL.md
+  unslop/agents/openai.yaml
   writing-for-agents/SKILL.md
   writing-for-agents/agents/openai.yaml
   writing-for-agents/skill-mechanics.md
@@ -85,7 +157,7 @@ readonly CLAUDE_WORK_OVERLAY='.config/dotfiles/claude/work.json'
 readonly CLAUDE_LAUNCHER='.local/bin/claude-dotfiles'
 readonly CLAUDE_MANAGED_PATHS=(
   "$CLAUDE_OVERLAY" "$CLAUDE_WORK_OVERLAY" "$CLAUDE_LAUNCHER" .local/bin/claude-personal .local/bin/claude-work
-  .claude/rules/pstack-models.md
+  .config/dotfiles/agents/models.md
 )
 
 run_agents_area() {
@@ -145,11 +217,16 @@ for path in "${CLAUDE_MANAGED_PATHS[@]}"; do
   [[ "$(stat -c %a "$REPO_DIR/packages/common/agents/$path")" == "$mode" ]] ||
     fail "Claude managed payload mode is not exact: $path"
 done
-jq -e 'type == "object" and keys == ["$schema", "attribution", "autoMemoryEnabled", "env"] and
+jq -e 'type == "object" and keys == ["$schema", "attribution", "autoMemoryEnabled", "env", "permissions"] and
   .["$schema"] == "https://json.schemastore.org/claude-code-settings.json" and
   .attribution == {"commit": "", "pr": ""} and
   .autoMemoryEnabled == false and
-  .env == {"DOTFILES_CLAUDE_PROFILE": "personal"}' "$overlay" >/dev/null || fail 'Claude overlay is not exact'
+  .env == {"DOTFILES_CLAUDE_PROFILE": "personal"} and
+  .permissions == {"allow": [
+    "Read(~/.agents/skills/**)",
+    "Read(~/.config/dotfiles/agents/**)",
+    "Read(~/dotfiles/packages/common/agents/**)"
+  ]}' "$overlay" >/dev/null || fail 'Claude overlay is not exact'
 jq -e --slurpfile personal "$overlay" 'del(.env, .modelOverrides) == ($personal[0] | del(.env)) and
   .env == {
     "DOTFILES_CLAUDE_PROFILE": "work",
@@ -353,20 +430,28 @@ for secret_dir in empty-secret-bin missing-secret-bin; do
 done
 pass
 
-# The retired single-overlay link is reported by check and retired by apply.
+# The retired single-overlay and pstack-models links are reported by check and retired by apply.
 retire_home="$(new_home agents-retire-overlay)"
 run_agents_area "$retire_home" apply
+mkdir -p "$retire_home/.claude/rules"
 ln -s "$REPO_DIR/packages/common/agents/.config/dotfiles/claude/settings.json" \
   "$retire_home/.config/dotfiles/claude/settings.json"
-expect_agents_failure 'legacy managed Claude overlay link remains' "$retire_home" check
+ln -s "$REPO_DIR/packages/common/agents/.claude/rules/pstack-models.md" \
+  "$retire_home/.claude/rules/pstack-models.md"
+expect_agents_failure 'legacy managed Claude overlay or rule link remains' "$retire_home" check
 run_agents_area "$retire_home" apply
 [[ ! -e "$retire_home/.config/dotfiles/claude/settings.json" && ! -L "$retire_home/.config/dotfiles/claude/settings.json" ]] ||
   fail 'legacy Claude overlay link was not retired'
+[[ ! -e "$retire_home/.claude/rules/pstack-models.md" && ! -L "$retire_home/.claude/rules/pstack-models.md" ]] ||
+  fail 'legacy Claude pstack rule link was not retired'
 run_agents_area "$retire_home" check
 printf 'host-owned\n' > "$retire_home/.config/dotfiles/claude/settings.json"
+mkdir -p "$retire_home/.claude/rules"
+printf 'host-rule\n' > "$retire_home/.claude/rules/pstack-models.md"
 run_agents_area "$retire_home" apply
-[[ "$(< "$retire_home/.config/dotfiles/claude/settings.json")" == host-owned ]] ||
-  fail 'unrelated Claude settings file was retired'
+[[ "$(< "$retire_home/.config/dotfiles/claude/settings.json")" == host-owned &&
+  "$(< "$retire_home/.claude/rules/pstack-models.md")" == host-rule ]] ||
+  fail 'unrelated Claude settings or rule file was retired'
 pass
 
 # Exact existing bridges are adopted derivably; any non-exact bridge refuses.

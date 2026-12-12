@@ -66,8 +66,9 @@ validate_agents_closure() {
   for index in "${!LEAN_TARGET_PATHS[@]}"; do
     relative="${LEAN_TARGET_PATHS[index]}"; source="${LEAN_TARGET_SOURCES[index]}"
     [[ "$relative" == .agents/AGENTS.md || "$relative" == .agents/skills/* ||
-      "$relative" == .claude/skills/* || "$relative" == .claude/rules/pstack-models.md ||
+      "$relative" == .claude/skills/* ||
       "$relative" == .codex/*.config.toml ||
+      "$relative" == .config/dotfiles/agents/models.md ||
       "$relative" == .config/dotfiles/claude/personal.json ||
       "$relative" == .config/dotfiles/claude/work.json ||
       "$relative" == .local/bin/claude-dotfiles || "$relative" == .local/bin/claude-personal ||
@@ -81,11 +82,16 @@ validate_agents_closure() {
   done
   overlay="$DOTFILES_DIR/packages/common/agents/.config/dotfiles/claude/personal.json"
   work_overlay="$DOTFILES_DIR/packages/common/agents/.config/dotfiles/claude/work.json"
-  jq -e 'type == "object" and keys == ["$schema", "attribution", "autoMemoryEnabled", "env"] and
+  jq -e 'type == "object" and keys == ["$schema", "attribution", "autoMemoryEnabled", "env", "permissions"] and
     .["$schema"] == "https://json.schemastore.org/claude-code-settings.json" and
     .attribution == {"commit": "", "pr": ""} and
     has("autoMemoryEnabled") and .autoMemoryEnabled == false and
-    .env == {"DOTFILES_CLAUDE_PROFILE": "personal"}' "$overlay" >/dev/null ||
+    .env == {"DOTFILES_CLAUDE_PROFILE": "personal"} and
+    .permissions == {"allow": [
+      "Read(~/.agents/skills/**)",
+      "Read(~/.config/dotfiles/agents/**)",
+      "Read(~/dotfiles/packages/common/agents/**)"
+    ]}' "$overlay" >/dev/null ||
     die 'managed Claude settings overlay is not exact'
   jq -e --slurpfile personal "$overlay" 'del(.env, .modelOverrides) == ($personal[0] | del(.env)) and
     (.env | type == "object") and .env.DOTFILES_CLAUDE_PROFILE == "work" and
@@ -103,6 +109,28 @@ agents_legacy_overlay_is_exact() {
   local path="$HOME/.config/dotfiles/claude/settings.json"
   [[ -L "$path" &&
     "$(resolve_link "$path")" == "$DOTFILES_DIR/packages/common/agents/.config/dotfiles/claude/settings.json" ]]
+}
+
+# Retired Claude pstack model rule replaced by ~/.config/dotfiles/agents/models.md.
+agents_legacy_pstack_rule_is_exact() {
+  local path="$HOME/.claude/rules/pstack-models.md"
+  [[ -L "$path" &&
+    "$(resolve_link "$path")" == "$DOTFILES_DIR/packages/common/agents/.claude/rules/pstack-models.md" ]]
+}
+
+agents_legacy_links_present() {
+  agents_legacy_overlay_is_exact || agents_legacy_pstack_rule_is_exact
+}
+
+remove_agents_legacy_links() {
+  if agents_legacy_overlay_is_exact; then
+    rm -- "$HOME/.config/dotfiles/claude/settings.json"
+  fi
+  if agents_legacy_pstack_rule_is_exact; then
+    rm -- "$HOME/.claude/rules/pstack-models.md"
+    rmdir -- "$HOME/.claude/rules" 2>/dev/null || true
+  fi
+  return 0
 }
 
 preflight_agents_skill_boundaries() {
@@ -202,8 +230,8 @@ preflight_agents() {
   register_agents_area
   validate_agents_closure
   preflight_agents_skill_boundaries "$MODE"
-  [[ "$MODE" != check ]] || ! agents_legacy_overlay_is_exact ||
-    die 'legacy managed Claude overlay link remains; run dotfiles.sh apply agents to retire it'
+  [[ "$MODE" != check ]] || ! agents_legacy_links_present ||
+    die 'legacy managed Claude overlay or rule link remains; run dotfiles.sh apply agents to retire it'
   lean_preflight_area "$MODE"
   preflight_agents_bridges "$MODE"
   preflight_agents_skill_aliases "$MODE"
@@ -239,7 +267,7 @@ apply_agents_skill_aliases() {
 
 apply_agents() {
   preflight_agents
-  agents_legacy_overlay_is_exact && rm -- "$HOME/.config/dotfiles/claude/settings.json"
+  remove_agents_legacy_links
   lean_apply_area
   apply_agents_bridges
   apply_agents_skill_aliases
@@ -264,7 +292,7 @@ remove_agents() {
   done
   ((${#LEAN_ATTACHMENT_PATHS[@]} == 0 && ${#LEAN_JSON_PATHS[@]} == 0)) ||
     die 'Agents remove bypasses guarded teardown but guarded resources are registered'
-  agents_legacy_overlay_is_exact && rm -- "$HOME/.config/dotfiles/claude/settings.json"
+  remove_agents_legacy_links
   lean_remove_stow
   remove_empty_agents_skill_directories
   log_success 'removed exact managed Agents links and bridges'

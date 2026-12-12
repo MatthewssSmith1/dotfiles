@@ -111,8 +111,17 @@ Headless `opencode-work run` dispatches from Claude go through the Claude-only `
 skill; see [Agents](agents.md#pstack-and-delegate).
 
 The built-in `opencode.config.compatibility` plugin is disabled to avoid automatic
-Claude Code/agents compatibility scanning. Shared skills are explicitly discovered
-from `~/.agents/skills`; OpenCode-native skill discovery remains available.
+Claude Code/agents compatibility scanning. Shared skills (including the ported
+`pstack`, `arena`, `unslop`, and `unpack` skills) are explicitly discovered from
+`~/.agents/skills`; OpenCode-native skill discovery remains available.
+
+Both profiles define the `/pstack` slash command and enable `"experimental": { "todo": true }`
+for `todowrite`. Subagents run on OpenCode's native `general`/`explore`/`review` agents
+using `~/.config/dotfiles/agents/models.md` on demand (no always-loaded pstack instructions
+or custom `poteto-agent`/`comment-sicko` agent overrides); see [Agents](agents.md#pstack-and-delegate).
+On work, multi-model panels (`arena`, `interrogate`) dispatch Claude Opus 5.5, GPT-6.2 Sol,
+and Gemini 4 Neon directly as OpenCode subagents over TrueFoundry without `delegate`.
+On personal, panels run single-vendor on ChatGPT OAuth GPT-6.1 models.
 
 Beyond the PostHog boundary below, V2's own permission defaults apply; the Codex
 CLI is not blocked.
@@ -165,7 +174,8 @@ that root. Unlike the retired trial plugin, it does not rewrite shell/XDG enviro
 ```
 
 Apply/remove retire only exact symlinks from earlier managed layouts, including
-the v1 TUI overlay and isolated `opencode-v2` trial links. Unrelated files and links
+the v1 TUI overlay, isolated `opencode-v2` trial links, and retired OpenCode
+`pstack/*` links. Unrelated files and links
 are preserved. Removal releases the seven current links, never native configuration,
 the runtime, integration files, credentials, or application data.
 
