@@ -26,23 +26,23 @@ Pass values directly as `model` on `subagent` calls.
 
 | Role | Value |
 | --- | --- |
-| `heavy` | `truefoundry-gateway/claude-group/claude-opus-5-5#high` |
-| `default` | `truefoundry-gateway/claude-group/claude-opus-5-5#medium` |
-| `worker` | `truefoundry-gateway/claude-group/claude-opus-5-5#medium` |
+| `heavy` | `truefoundry-gateway/gemini-group/gemini-4-neon#high` |
+| `default` | `truefoundry-gateway/gemini-group/gemini-4-neon#medium` |
+| `worker` | `truefoundry-gateway/gemini-group/gemini-4-neon#medium` |
 | `panel` | `truefoundry-gateway/claude-group/claude-opus-5-5#medium`, `truefoundry-gateway/openai-group/gpt-6.2-sol#medium`, `truefoundry-gateway/gemini-group/gemini-4-neon#medium` |
-| `cross-judge` | `truefoundry-gateway/openai-group/gpt-6.2-sol#medium`, `truefoundry-gateway/gemini-group/gemini-4-neon#medium` |
+| `cross-judge` | `truefoundry-gateway/openai-group/gpt-6.2-sol#medium` |
 
 ## OpenCode — personal (ChatGPT OAuth)
 
-Personal exposes OpenAI GPT-6.1 models only; multi-vendor panels run single-vendor (note when cross-vendor diversity is unavailable).
+Personal exposes OpenAI GPT-6.2 models only; multi-vendor panels run single-vendor (note when cross-vendor diversity is unavailable).
 
 | Role | Value |
 | --- | --- |
-| `heavy` | `openai/gpt-6.1-sol#high` |
-| `default` | `openai/gpt-6.1-sol#medium` |
-| `worker` | `openai/gpt-6.1-sol-fast#medium` |
-| `panel` | `openai/gpt-6.1-sol#medium`, `openai/gpt-6.1-sol-fast#medium` |
-| `cross-judge` | `openai/gpt-6.1-sol#high` |
+| `heavy` | `openai/gpt-6.2-sol#high` |
+| `default` | `openai/gpt-6.2-sol#medium` |
+| `worker` | `openai/gpt-6.2-sol-fast#medium` |
+| `panel` | `openai/gpt-6.2-sol#medium`, `openai/gpt-6.2-sol-fast#medium` |
+| `cross-judge` | `openai/gpt-6.2-sol#high` |
 
 ## Claude Code — work and personal
 
