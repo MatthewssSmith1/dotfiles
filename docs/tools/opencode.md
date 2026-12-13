@@ -29,22 +29,13 @@ remove are local/offline and never install runtimes or copy credentials/database
 
 ## Profiles and launching
 
-```text
-agent-profile               -> print personal or work
-agent-profile personal|work -> persist and select immediately (OpenCode and Claude)
-opencode                    -> selected profile in managed interactive Bash
-c                           -> selected profile with --auto
-c-personal / c-work         -> explicit named profile
-opencode-personal           -> opencode-launch personal -> native v2
-opencode-work               -> opencode-launch work -> native v2
-```
+`ap` (`agent-profile`) explains the effective selection. `ap work` or `ap personal` overrides this shell; `ap auto` restores routing. `ap list` shows rules. `ap default work|personal` sets a persistent machine fallback and supersedes legacy `local/agent-profile` or `local/opencode-profile` files without deleting them.
 
-The host-owned `~/.config/dotfiles/local/agent-profile` contains exactly
-`personal` or `work` followed by LF. Missing, invalid, symlinked, or foreign-owned
-state defaults new shells to personal. `agent-profile` writes an atomic mode-0600
-replacement; existing shells retain their selection until switched/reloaded. Dotfiles
-lifecycle commands never manage that file. The same selection drives `claude`; see
-[Agents](agents.md#claude-code-settings). The work launcher uses an inherited
+`ap add work [DIR]` or `ap add personal [DIR]` sets a rule; `ap remove [DIR]` reveals inherited routing. DIR defaults to the current directory. Edits use `~/.config/dotfiles/local/agent-profiles.toml`; append `--shared` to edit the tracked Agents `profiles.toml` without staging. The deepest physical parent wins, local wins ties, then local/shared defaults, then personal. Shared `~/Projects` is personal except `~/Projects/alpha` (work). Example machine override: `ap add work ~/dotfiles`.
+
+`oc` and `cx` route OpenCode and Claude at launch. Append `-personal` or `-work` for one invocation. Shortcuts enable `--auto` or `--permission-mode auto` respectively; `cx` also clears the screen. Full names, including named variants, keep normal approvals. `c` remains compatible; `command oc` reaches an installed OpenShift CLI. Work shows a yellow briefcase in Starship. Custom `STARSHIP_CONFIG` takes precedence over the generated cache.
+
+The work launcher uses an inherited
 `TFY_API_KEY` or loads the host `truefoundry` bundle through `dotfiles-secret`, and
 otherwise fails closed; see [Local Environment Bundles](secrets.md). Secrets stay
 outside the repository. Personal falls back to native OpenCode when the optional
@@ -72,15 +63,13 @@ disables OpenCode update checks, leaving runtime ownership with the host install
 ## Reviewed behavior
 
 Personal uses native ChatGPT subscription OAuth and discovered OpenAI models;
-no authentication plugin or OpenAI provider catalog is needed. Neither profile
-forces a primary model. Both use **Build: blue** (`#7aa2f7`) and **Plan: orange**
+no authentication plugin or OpenAI provider catalog is needed. Personal defaults to GPT-6.3 Astra; use `/models` to change it. Work uses interactive selection. Both use **Build: blue** (`#7aa2f7`) and **Plan: orange**
 (`#ff9e64`). Personal subagent defaults:
 
-- `general`, `explore`, `compaction`: GPT-6.1 Sol Fast, medium.
-- `posthog`: GPT-6.1 Sol, low; `title`: GPT-6 Luna, low.
+- `general`: GPT-6.3 Astra, medium. `explore`, `compaction`: GPT-6.2 Sol Fast, medium.
+- `posthog`: GPT-6.2 Sol, low; `title`: GPT-6 Luna, low.
 
-Personal stays on GPT-6.1: as of 2026-12-01, ChatGPT OAuth in OpenCode rejects GPT-6.2
-(`model_not_found`), while Codex 0.172 accepts it. Retry before bumping.
+Codex has its own catalog; keep personal Codex delegation on 6.2 pending confirmed 6.3 support. Interactive Codex is always personal, including image generation. Work delegation uses TrueFoundry.
 
 **Work routes every model through TrueFoundry.** It declares the reviewed gateway
 catalog via `aisdk:@ai-sdk/openai-compatible`, reads `TFY_API_KEY`, and native
@@ -121,7 +110,7 @@ using `~/.config/dotfiles/agents/models.md` on demand (no always-loaded pstack i
 or custom `poteto-agent`/`comment-sicko` agent overrides); see [Agents](agents.md#pstack-and-delegate).
 On work, multi-model panels (`arena`, `interrogate`) dispatch Claude Opus 5.5, GPT-6.2 Sol,
 and Gemini 4 Neon directly as OpenCode subagents over TrueFoundry without `delegate`.
-On personal, panels run single-vendor on ChatGPT OAuth GPT-6.1 models.
+On personal, panels run single-vendor on ChatGPT OAuth Astra 6.3 and Sol 6.2.
 
 Beyond the PostHog boundary below, V2's own permission defaults apply; the Codex
 CLI is not blocked.

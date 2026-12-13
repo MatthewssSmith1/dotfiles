@@ -33,7 +33,7 @@ Work sends every request through the TrueFoundry gateway using only the TFY key,
 
 The key is never in a settings file or argument list. The work launcher uses an inherited `TFY_API_KEY`, otherwise re-executes once through `dotfiles-secret exec-env truefoundry` (see [Local Environment Bundles](secrets.md)), otherwise fails closed. It exports the key only as `ANTHROPIC_AUTH_TOKEN`, which takes precedence over the stored claude.ai login without replacing it, and clears `TFY_API_KEY`, `ANTHROPIC_API_KEY`, and `CLAUDE_CODE_OAUTH_TOKEN`. Personal clears `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, and `TFY_API_KEY`, so it keeps the claude.ai login.
 
-Both profiles share `~/.claude`, including the claude.ai login, history, and plugins. **Do not run `/logout` in a work session**: it revokes the shared login used by personal. Features tied to the claude.ai login (claude.ai connectors, Remote Control, cloud sessions, voice) are unavailable in work.
+Work sets `CLAUDE_CONFIG_DIR=~/.local/share/dotfiles/agents/work/claude`, including separate login state, preferences and history. It links the shared skills and CLAUDE.md. Personal uses native account selection. Features tied to the claude.ai login (claude.ai connectors, Remote Control, cloud sessions, voice) are unavailable in work.
 
 IDE/Desktop launches do not pass through this launcher. To apply the same preferences for clients reading user settings, set `"autoMemoryEnabled": false` and `"attribution": {"commit": "", "pr": ""}` in the host-owned `~/.claude/settings.json`, preserving its other keys. Existing memory files remain intact. Start a fresh shell after deploying Bash changes and restart Claude Code to load changed settings.
 

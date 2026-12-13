@@ -68,7 +68,7 @@ validate_agents_closure() {
     [[ "$relative" == .agents/AGENTS.md || "$relative" == .agents/skills/* ||
       "$relative" == .claude/skills/* ||
       "$relative" == .codex/*.config.toml ||
-      "$relative" == .config/dotfiles/agents/models.md ||
+      "$relative" == .config/dotfiles/agents/models.md || "$relative" == .config/dotfiles/agents/profiles.toml ||
       "$relative" == .config/dotfiles/claude/personal.json ||
       "$relative" == .config/dotfiles/claude/work.json ||
       "$relative" == .local/bin/claude-dotfiles || "$relative" == .local/bin/claude-personal ||
@@ -118,11 +118,38 @@ agents_legacy_pstack_rule_is_exact() {
     "$(resolve_link "$path")" == "$DOTFILES_DIR/packages/common/agents/.claude/rules/pstack-models.md" ]]
 }
 
+agents_retired_skills() {
+  local action="$1" relative path found=false
+  for relative in .agents/skills/writing-for-agents/SKILL-MECHANICS.md \
+    .claude/skills/codex-subagent/{SKILL,parallel-worktrees}.md \
+    .agents/skills/setup-domain-modeling/{SKILL.md,monorepos.md,agents/openai.yaml,template/{AGENTS.md,GLOSSARY.md,docs/{adr,bdr}/AGENTS.md,.agents/skills/domain-modeling/{DR-FORMAT.md,GLOSSARY-FORMAT.md,SKILL.template.md,agents/openai.yaml}}}; do
+    path="$HOME/$relative"
+    [[ -L "$path" ]] || continue
+    validate_home_parent_chain "$path"
+    [[ "$(resolve_link "$path")" == "$DOTFILES_DIR/packages/common/agents/$relative" ]] || continue
+    found=true
+    if [[ "$action" == remove ]]; then
+      rm -- "$path"
+      while [[ "$path" == "$HOME/.agents/skills/setup-domain-modeling/"* ||
+               "$path" == "$HOME/.claude/skills/codex-subagent/"* ]]; do
+        path="${path%/*}"
+        rmdir -- "$path" 2>/dev/null || break
+      done
+    fi
+  done
+  if agents_skill_alias_is_exact setup-domain-modeling; then
+    found=true
+    [[ "$action" != remove ]] || rm -- "$HOME/.claude/skills/setup-domain-modeling"
+  fi
+  "$found"
+}
+
 agents_legacy_links_present() {
-  agents_legacy_overlay_is_exact || agents_legacy_pstack_rule_is_exact
+  agents_legacy_overlay_is_exact || agents_legacy_pstack_rule_is_exact || agents_retired_skills check
 }
 
 remove_agents_legacy_links() {
+  agents_retired_skills remove || :
   if agents_legacy_overlay_is_exact; then
     rm -- "$HOME/.config/dotfiles/claude/settings.json"
   fi
@@ -154,6 +181,10 @@ preflight_agents_skill_boundaries() {
       relative="${entry#"$path"/}"
       [[ -n "$relative" ]] || continue
       if [[ -L "$entry" || -f "$entry" ]]; then
+        if [[ "$entry" == "$HOME/.agents/skills/writing-for-agents/SKILL-MECHANICS.md" && -L "$entry" &&
+          "$(resolve_link "$entry")" == "$DOTFILES_DIR/packages/common/agents/${entry#"$HOME"/}" ]]; then
+          continue
+        fi
         [[ -n "${expected_paths[$relative]+x}" ]] || die "extra file in managed skill directory: $entry"
       elif [[ -d "$entry" ]]; then
         [[ -n "${expected_dirs[$relative]+x}" ]] || die "extra directory in managed skill directory: $entry"
@@ -207,7 +238,7 @@ preflight_agents_bridges() {
 }
 
 agents_skill_alias_is_exact() {
-  local name="$1" path="$HOME/.claude/skills/$name"
+  local name="$1" path="$HOME/.claude/skills/$1"
   [[ -L "$path" && "$(stat -c %u -- "$path")" == "$EUID" &&
     "$(readlink -- "$path")" == "../../.agents/skills/$name" &&
     "$(resolve_link "$path")" == "$HOME/.agents/skills/$name" ]]
@@ -231,7 +262,7 @@ preflight_agents() {
   validate_agents_closure
   preflight_agents_skill_boundaries "$MODE"
   [[ "$MODE" != check ]] || ! agents_legacy_links_present ||
-    die 'legacy managed Claude overlay or rule link remains; run dotfiles.sh apply agents to retire it'
+    die 'legacy managed Claude overlay or rule link remains; run dotfiles.sh apply agents to retire it and obsolete skill links'
   lean_preflight_area "$MODE"
   preflight_agents_bridges "$MODE"
   preflight_agents_skill_aliases "$MODE"

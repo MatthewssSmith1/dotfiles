@@ -8,7 +8,7 @@ Shared per-profile model map read on demand by multi-agent skills (`pstack`, `ar
 2. Otherwise use the table below matching the active harness and profile.
 
 Detect the active profile:
-- **OpenCode:** check available providers (`truefoundry-gateway` = `work`; `openai` ChatGPT OAuth = `personal`), or read `~/.config/dotfiles/local/agent-profile`.
+- **OpenCode:** check available providers (`truefoundry-gateway` = `work`; `openai` ChatGPT OAuth = `personal`), or read `$DOTFILES_LAUNCH_PROFILE`.
 - **Claude Code:** read `$DOTFILES_CLAUDE_PROFILE` (`work` or `personal`; unset = `personal`).
 - **Codex:** single-vendor (`codex` table below).
 
@@ -34,15 +34,15 @@ Pass values directly as `model` on `subagent` calls.
 
 ## OpenCode — personal (ChatGPT OAuth)
 
-Personal exposes OpenAI GPT-6.2 models only; multi-vendor panels run single-vendor (note when cross-vendor diversity is unavailable).
+Personal exposes OpenAI models only; multi-vendor panels run single-vendor (note when cross-vendor diversity is unavailable).
 
 | Role | Value |
 | --- | --- |
-| `heavy` | `openai/gpt-6.2-sol#high` |
-| `default` | `openai/gpt-6.2-sol#medium` |
+| `heavy` | `openai/gpt-6.3-astra#high` |
+| `default` | `openai/gpt-6.3-astra#medium` |
 | `worker` | `openai/gpt-6.2-sol-fast#medium` |
-| `panel` | `openai/gpt-6.2-sol#medium`, `openai/gpt-6.2-sol-fast#medium` |
-| `cross-judge` | `openai/gpt-6.2-sol#high` |
+| `panel` | `openai/gpt-6.3-astra#medium`, `openai/gpt-6.2-sol#medium` |
+| `cross-judge` | `openai/gpt-6.3-astra#high` |
 
 ## Claude Code — work and personal
 

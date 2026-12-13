@@ -18,7 +18,7 @@ The dispatcher is interactive-only and runs once per Bash process. Ubuntu loads 
 
 Every initializer is capability-guarded and receives `MISE_OFFLINE=1`; startup does not install, update, fetch, or emit missing-tool diagnostics. Starship is also skipped for `TERM=dumb`. The readable, user-owned regular `~/.config/dotfiles/local/bash.sh` is sourced last and remains untracked.
 
-The common personal layer defines interactive `opencode` and `claude` using the host-owned `~/.config/dotfiles/local/agent-profile` selection and provides `agent-profile` to inspect or change it. The untracked token file is data, not shell configuration, and remains untouched by apply, check, and removal. Named `opencode-personal`/`opencode-work` and `claude-personal`/`claude-work` launchers remain available to noninteractive callers when their areas are applied.
+Interactive `opencode` and `claude` use [directory-aware profiles](opencode.md#profiles-and-launching). Routing requires system Python 3.11+.
 
 ## Validation
 

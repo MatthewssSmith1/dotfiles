@@ -23,6 +23,7 @@ validate_bash_closure() {
   local -a expected_targets=(
     .config/dotfiles/bash/integrations.bash
     .config/dotfiles/bash/personal.bash
+    .config/dotfiles/bash/profiles.py
     .config/dotfiles/bash/rc.bash
   )
   if [[ "$SELECTED_PROFILE" == omarchy ]]; then

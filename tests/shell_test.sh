@@ -128,7 +128,7 @@ expected_trace=$'ubuntu\nenvironment\nupstream-shell\nupstream-aliases\nupstream
   fail 'guarded initializer order changed'
 pass
 
-# Interactive agent profile selection persists, updates the current shell,
+# Interactive agent profile selection is shell-local, updates the current shell,
 # preserves explicit dispatch, and otherwise falls back to native OpenCode.
 mkdir -p "$home/native-bin"
 printf '#!/usr/bin/env bash\nprintf "native"\nprintf "<%%s>" "$@"\n' > "$home/native-bin/opencode"
@@ -136,7 +136,7 @@ printf '#!/usr/bin/env bash\nprintf "personal"\nprintf "<%%s>" "$@"\n' > "$home/
 chmod 0755 "$home/native-bin/opencode" "$home/native-bin/opencode-personal"
 output="$(HOME="$home" PATH="$home/native-bin:$PATH" TERM=dumb bash --noprofile --norc -i -c \
   'source "$HOME/.config/dotfiles/bash/rc.bash"; eval agent-profile; opencode "two words"' 2>/dev/null)"
-[[ "$output" == $'personal\nnative<two words>' ]] || fail 'missing profile did not default to native personal dispatch'
+[[ "$output" == $'personal (fallback)\nnative<two words>' ]] || fail 'missing profile did not default to native personal dispatch'
 mkdir -p "$home/.local/share/dotfiles/bin"
 printf '#!/usr/bin/env bash\nprintf "helper"\nprintf "<%%s>" "$@"\n' > "$home/.local/share/dotfiles/bin/opencode-launch"
 chmod 0755 "$home/.local/share/dotfiles/bin/opencode-launch"
@@ -145,61 +145,36 @@ output="$(HOME="$home" PATH="$home/native-bin:$PATH" TERM=dumb bash --noprofile 
 [[ "$output" == $'work\nhost-work<literal>host-work<--auto><two words>personal<explicit>host-work<secret>personal\nhelper<personal><--auto><final>' ]] ||
   fail 'OpenCode selection or explicit alias routing changed'
 profile_path="$home/.config/dotfiles/local/agent-profile"
-[[ "$(< "$profile_path")" == personal && "$(stat -c %a -- "$profile_path")" == 600 ]] ||
-  fail 'agent profile was not persisted with exact mode'
-printf 'work\n' > "$profile_path"
-chmod 0600 "$profile_path"
-output="$(HOME="$home" PATH="$home/native-bin:$PATH" TERM=dumb bash --noprofile --norc -i -c \
-  'source "$HOME/.config/dotfiles/bash/rc.bash"; agent-profile; opencode startup; bash -c '\''[[ -z ${DOTFILES_AGENT_PROFILE+x} ]]'\''' 2>/dev/null)"
-[[ "$output" == $'work\nhost-work<startup>' ]] || fail 'persisted work profile or non-export contract changed'
-
+[[ ! -e $profile_path ]] || fail 'manual override persisted'
+mkdir -p "$home/Projects/alpha/two words" "$home/Projects/alpha-other"
+HOME="$home" PATH="$home/native-bin:$PATH" TERM=dumb bash --noprofile --norc -i -c '
+  source "$HOME/.config/dotfiles/bash/rc.bash"
+  set -e
+  cd "$HOME/Projects/alpha"
+  agent-profile add work
+  cd "two words"
+  [[ $(eval "oc test") == "host-work<--auto><test>" ]]
+  agent-profile personal
+  [[ $(opencode x) == "helper<personal><x>" ]]
+  agent-profile auto
+  [[ $(opencode x) == "host-work<x>" ]]
+  agent-profile remove ..
+  agent-profile default personal
+  [[ $(agent-profile) == "personal (local default)" ]]
+  [[ $(stat -c %a "$HOME/.config/dotfiles/local/agent-profiles.toml") == 600 ]]
+' >/dev/null 2>&1 || fail 'directory or shell profile routing failed'
 for invalid in invalid $'work\nextra'; do
-  printf '%s\n' "$invalid" > "$profile_path"
-  output="$(HOME="$home" PATH="$home/native-bin:$PATH" TERM=dumb bash --noprofile --norc -i -c \
-    'source "$HOME/.config/dotfiles/bash/rc.bash"; agent-profile' 2>/dev/null)"
-  [[ "$output" == personal ]] || fail 'invalid persisted agent profile was trusted'
+  printf '%s\n' "$invalid" > "$home/.config/dotfiles/local/agent-profiles.toml"
+  if HOME="$home" python3 -I "$home/.config/dotfiles/bash/profiles.py" resolve 2>/dev/null; then
+    fail 'invalid profile accepted'
+  fi
 done
-printf 'work\n' > "$profile_path"
-chmod 0777 "$home/.config/dotfiles/local"
-output="$(HOME="$home" PATH="$home/native-bin:$PATH" TERM=dumb bash --noprofile --norc -i -c \
-  'source "$HOME/.config/dotfiles/bash/rc.bash"; agent-profile' 2>/dev/null)"
-[[ "$output" == personal ]] || fail 'agent profile beneath unsafe directory was trusted'
-chmod 0755 "$home/.config/dotfiles/local"
-rm -f "$profile_path"
-ln -s "$home/profile-target" "$profile_path"
-printf 'work\n' > "$home/profile-target"
-output="$(HOME="$home" PATH="$home/native-bin:$PATH" TERM=dumb bash --noprofile --norc -i -c \
-  'source "$HOME/.config/dotfiles/bash/rc.bash"; agent-profile' 2>/dev/null)"
-[[ "$output" == personal ]] || fail 'symlinked agent profile was trusted'
-rm "$profile_path"
-mkdir "$profile_path"
-set +e
-output="$(HOME="$home" PATH="$home/native-bin:$PATH" TERM=dumb bash --noprofile --norc -i -c \
-  'source "$HOME/.config/dotfiles/bash/rc.bash"; DOTFILES_AGENT_PROFILE=personal; agent-profile work; status=$?; printf "status=%s profile=%s\n" "$status" "$DOTFILES_AGENT_PROFILE"' 2>/dev/null)"
-status=$?
-set -e
-[[ "$status" == 0 && "$output" == 'status=1 profile=personal' ]] || fail 'failed profile write changed current state'
-rm -rf "$profile_path"
-printf 'personal\n' > "$profile_path"
-chmod 0600 "$profile_path"
-set +e
-output="$(HOME="$home" PATH="$home/native-bin:$PATH" TERM=dumb bash --noprofile --norc -i -c \
-  'source "$HOME/.config/dotfiles/bash/rc.bash"; agent-profile invalid; printf "status=%s profile=%s disk=%s\n" "$?" "$DOTFILES_AGENT_PROFILE" "$(< "$HOME/.config/dotfiles/local/agent-profile")"' 2>&1)"
-set -e
-assert_contains "$output" 'usage: agent-profile [personal|work]'
-assert_contains "$output" 'status=2 profile=personal disk=personal'
-set +e
-output="$(HOME="$home" PATH="$home/native-bin:$PATH" TERM=dumb bash --noprofile --norc -i -c \
-  'source "$HOME/.config/dotfiles/bash/rc.bash"; agent-profile work extra; printf "status=%s profile=%s disk=%s\n" "$?" "$DOTFILES_AGENT_PROFILE" "$(< "$HOME/.config/dotfiles/local/agent-profile")"' 2>&1)"
-set -e
-assert_contains "$output" 'status=2 profile=personal disk=personal'
-if ((EUID == 0)); then
-  chown 1 "$profile_path"
-  output="$(HOME="$home" PATH="$home/native-bin:$PATH" TERM=dumb bash --noprofile --norc -i -c \
-    'source "$HOME/.config/dotfiles/bash/rc.bash"; agent-profile' 2>/dev/null)"
-  [[ "$output" == personal ]] || fail 'foreign-owned agent profile was trusted'
-  chown 0 "$profile_path"
+rm "$home/.config/dotfiles/local/agent-profiles.toml"
+ln -s "$home/profile-target" "$home/.config/dotfiles/local/agent-profiles.toml"
+if HOME="$home" python3 -I "$home/.config/dotfiles/bash/profiles.py" default work 2>/dev/null; then
+  fail 'symlinked profile accepted'
 fi
+rm "$home/.config/dotfiles/local/agent-profiles.toml"
 set +e
 HOME="$home" PATH="$home/native-bin:$PATH" TERM=dumb bash --noprofile --norc -i -c \
   'source "$HOME/.config/dotfiles/bash/rc.bash"; bash --noprofile --norc -c "declare -F opencode >/dev/null"' \
@@ -257,7 +232,7 @@ for profile in personal work; do
 done
 output="$(HOME="$home" PATH="$home/native-bin:$PATH" TERM=dumb bash --noprofile --norc -i -c \
   'source "$HOME/.config/dotfiles/bash/rc.bash"; agent-profile work >/dev/null; claude literal; eval '\''cx-personal explicit'\''; eval '\''cx-work secret'\''; agent-profile personal >/dev/null' 2>/dev/null)"
-[[ "$output" == 'work<literal>personal<explicit>work<secret>' ]] ||
+[[ "$output" == $'work<literal>\033[2J\033[3J\033[Hpersonal<--permission-mode><auto><explicit>\033[2J\033[3J\033[Hwork<--permission-mode><auto><secret>' ]] ||
   fail 'Claude selection or explicit alias routing changed'
 set +e
 output="$(HOME="$home" PATH="$home/native-bin:$PATH" TERM=dumb bash --noprofile --norc -i -c \

@@ -30,69 +30,51 @@ done
 unset _dotfiles_bash_pnpm_dir
 export PATH
 
-_dotfiles_agent_profile_directory_safe() {
-  local directory="$HOME/.config/dotfiles/local" component mode
-  for component in "$HOME" "$HOME/.config" "$HOME/.config/dotfiles" "$directory"; do
-    [[ -d "$component" && ! -L "$component" && -O "$component" ]] || return 1
-    mode="$(stat -c %a -- "$component")" || return 1
-    ((8#$mode & 0022)) && return 1
-  done
-  return 0
-}
+DOTFILES_AGENT_PROFILE=${DOTFILES_LAUNCH_PROFILE:-auto}
+export -n DOTFILES_AGENT_PROFILE
+_dotfiles_profiles="$_dotfiles_bash_root/profiles.py"
 
-_dotfiles_agent_profile_read() {
-  local path="$HOME/.config/dotfiles/local/agent-profile" value size
-  _dotfiles_agent_profile_directory_safe || return 1
-  [[ -f "$path" && ! -L "$path" && -O "$path" && -r "$path" ]] || return 1
-  IFS= read -r value < "$path" || return 1
-  case "$value" in personal|work) ;; *) return 1 ;; esac
-  size="$(stat -c %s -- "$path")" || return 1
-  [[ "$size" == $((${#value} + 1)) ]] || return 1
-  printf '%s\n' "$value"
+_dotfiles_profile() {
+  case "$DOTFILES_AGENT_PROFILE" in
+    personal|work) printf '%s\n' "$DOTFILES_AGENT_PROFILE" ;;
+    auto) /usr/bin/python3 -I "$_dotfiles_profiles" resolve ;;
+    *) printf 'invalid agent profile: %s\n' "$DOTFILES_AGENT_PROFILE" >&2; return 2 ;;
+  esac
 }
-
-DOTFILES_AGENT_PROFILE="$(_dotfiles_agent_profile_read 2>/dev/null)" || DOTFILES_AGENT_PROFILE=personal
-export -n DOTFILES_AGENT_PROFILE 2>/dev/null || true
 
 agent-profile() {
-  local profile path directory
-  if (($# == 0)); then
-    printf '%s\n' "$DOTFILES_AGENT_PROFILE"
-    return 0
+  if (($# == 1)) && [[ $1 == personal || $1 == work || $1 == auto ]]; then
+    DOTFILES_AGENT_PROFILE=$1
+    _dotfiles_profile
+  elif (($# == 0)) && [[ $DOTFILES_AGENT_PROFILE != auto ]]; then
+    printf '%s (shell)\n' "$DOTFILES_AGENT_PROFILE"
+  else
+    /usr/bin/python3 -I "$_dotfiles_profiles" "$@"
   fi
-  if (($# != 1)); then
-    printf '%s\n' 'usage: agent-profile [personal|work]' >&2
-    return 2
-  fi
-  profile="$1"
-  case "$profile" in personal|work) ;; *)
-    printf '%s\n' 'usage: agent-profile [personal|work]' >&2
-    return 2
-  esac
-
-  path="$HOME/.config/dotfiles/local/agent-profile"
-  directory="${path%/*}"
-  _dotfiles_agent_profile_directory_safe || return 1
-  if [[ -e "$path" || -L "$path" ]]; then
-    [[ -f "$path" && ! -L "$path" && -O "$path" ]] || return 1
-  fi
-  (
-    local temporary
-    umask 077
-    temporary="$(mktemp "$directory/.agent-profile.XXXXXX")" || exit 1
-    trap 'rm -f -- "$temporary"' EXIT
-    printf '%s\n' "$profile" > "$temporary" || exit 1
-    chmod 0600 "$temporary" || exit 1
-    command mv -f -- "$temporary" "$path" || exit 1
-    trap - EXIT
-  ) || return 1
-  DOTFILES_AGENT_PROFILE="$profile"
-  export -n DOTFILES_AGENT_PROFILE 2>/dev/null || true
-  printf '%s\n' "$profile"
 }
 
+_dotfiles_agent_prompt() {
+  local profile
+  unset DOTFILES_WORK
+  profile="$(_dotfiles_profile)" || return
+  if [[ $profile == work ]]; then export DOTFILES_WORK=''; fi
+  if [[ -n $_dotfiles_previous_precmd ]]; then "$_dotfiles_previous_precmd"; fi
+}
+
+if [[ -z ${DOTFILES_BASH_CONTROLLED_VALIDATION:-} && -f $HOME/.config/starship.toml &&
+      ( -z ${STARSHIP_CONFIG:-} || $STARSHIP_CONFIG == "$HOME/.cache/dotfiles/agent-starship.toml" ) ]]; then
+  _dotfiles_starship=$(/usr/bin/python3 -I "$_dotfiles_profiles" starship)
+  if [[ -n $_dotfiles_starship ]]; then
+    export STARSHIP_CONFIG=$_dotfiles_starship
+    _dotfiles_previous_precmd=${starship_precmd_user_func:-}
+    starship_precmd_user_func=_dotfiles_agent_prompt
+  fi
+fi
+
 opencode() {
-  case "$DOTFILES_AGENT_PROFILE" in
+  local profile
+  profile="$(_dotfiles_profile)" || return
+  case "$profile" in
     personal)
       local launcher="$HOME/.local/share/dotfiles/bin/opencode-launch"
       if [[ -x "$launcher" ]]; then
@@ -110,7 +92,9 @@ opencode() {
 }
 
 claude() {
-  case "$DOTFILES_AGENT_PROFILE" in
+  local profile
+  profile="$(_dotfiles_profile)" || return
+  case "$profile" in
     personal)
       local launcher="$HOME/.local/bin/claude-dotfiles"
       if [[ -x "$launcher" ]]; then
@@ -129,5 +113,10 @@ claude() {
 
 alias c-personal='opencode-personal'
 alias c-work='opencode-work'
-alias cx-personal='claude-personal'
-alias cx-work='claude-work'
+alias ap='agent-profile'
+alias oc='opencode --auto'
+alias oc-personal='opencode-personal --auto'
+alias oc-work='opencode-work --auto'
+alias cx='printf "\033[2J\033[3J\033[H" && claude --permission-mode auto'
+alias cx-work='printf "\033[2J\033[3J\033[H" && claude-work --permission-mode auto'
+alias cx-personal='printf "\033[2J\033[3J\033[H" && claude-personal --permission-mode auto'

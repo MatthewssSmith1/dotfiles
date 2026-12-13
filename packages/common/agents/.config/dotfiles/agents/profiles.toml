@@ -1,0 +1,5 @@
+default = "personal"
+
+[directories]
+"~/Projects" = "personal"
+"~/Projects/alpha" = "work"

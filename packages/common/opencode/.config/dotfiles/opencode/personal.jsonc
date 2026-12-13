@@ -1,6 +1,11 @@
 {
   "$schema": "https://opencode.ai/config.json",
   "update": "disable",
+  "model": "openai/gpt-6.3-astra",
+  "policies": [
+    {"action": "provider.use", "resource": "*", "effect": "deny"},
+    {"action": "provider.use", "resource": "openai", "effect": "allow"}
+  ],
   "plugins": ["-opencode.config.compatibility", "{env:DOTFILES_OPENCODE_PLUGIN_DIR}"],
   "skills": [
     "{env:HOME}/.agents/skills"
@@ -30,14 +35,14 @@
   "agents": {
     "build": {"color": "#7aa2f7"},
     "plan": {"color": "#ff9e64"},
-    "explore": {"model": "openai/gpt-6.1-sol-fast#medium"},
-    "general": {"model": "openai/gpt-6.1-sol-fast#medium"},
-    "compaction": {"model": "openai/gpt-6.1-sol-fast#medium"},
+    "explore": {"model": "openai/gpt-6.2-sol-fast#medium"},
+    "general": {"model": "openai/gpt-6.3-astra#medium"},
+    "compaction": {"model": "openai/gpt-6.2-sol-fast#medium"},
     "title": {"model": "openai/gpt-6-luna#low"},
     "posthog": {
       "description": "PostHog specialist. Use proactively for any task that touches PostHog.",
       "mode": "subagent",
-      "model": "openai/gpt-6.1-sol#low",
+      "model": "openai/gpt-6.2-sol#low",
       "permissions": [
         {"action": "posthog_*", "resource": "*", "effect": "allow"},
         {"action": "edit", "resource": "*", "effect": "deny"}

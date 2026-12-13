@@ -70,6 +70,8 @@ if [[ "$profile" == work && -z "${TFY_API_KEY:-}" ]]; then
   exec "$secret" exec-env truefoundry -- "$0" work "${arguments[@]}"
 fi
 unset DOTFILES_TFY_BUNDLE_LOADED
+export DOTFILES_LAUNCH_PROFILE="$profile"
+[[ "$profile" != personal ]] || unset TFY_API_KEY
 
 IFS=: read -r -a path_entries <<< "${PATH:-}"
 for directory in "${path_entries[@]}"; do

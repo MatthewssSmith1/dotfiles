@@ -57,7 +57,7 @@ personal_profile="$REPO_DIR/packages/common/opencode/.config/dotfiles/opencode/p
 work_profile="$REPO_DIR/packages/common/opencode/.config/dotfiles/opencode/work.jsonc"
 cli_profile="$REPO_DIR/packages/common/opencode/.config/dotfiles/opencode/cli.json"
 jq -e '
-  (has("providers") | not) and (has("model") | not) and (has("instructions") | not) and
+  (has("providers") | not) and .model == "openai/gpt-6.3-astra" and .policies[1].resource == "openai" and (has("instructions") | not) and
   .update == "disable" and
   .plugins == ["-opencode.config.compatibility", "{env:DOTFILES_OPENCODE_PLUGIN_DIR}"] and
   .skills == ["{env:HOME}/.agents/skills"] and
@@ -65,11 +65,11 @@ jq -e '
   (.commands.pstack.description | type == "string" and length > 0) and
   (.commands.pstack.template | contains("pstack") and contains("$ARGUMENTS")) and
   .agents.build.color == "#7aa2f7" and .agents.plan.color == "#ff9e64" and
-  .agents.explore.model == "openai/gpt-6.1-sol-fast#medium" and
-  .agents.general.model == "openai/gpt-6.1-sol-fast#medium" and
-  .agents.compaction.model == "openai/gpt-6.1-sol-fast#medium" and
+  .agents.explore.model == "openai/gpt-6.2-sol-fast#medium" and
+  .agents.general.model == "openai/gpt-6.3-astra#medium" and
+  .agents.compaction.model == "openai/gpt-6.2-sol-fast#medium" and
   .agents.title.model == "openai/gpt-6-luna#low" and
-  .agents.posthog.model == "openai/gpt-6.1-sol#low" and
+  .agents.posthog.model == "openai/gpt-6.2-sol#low" and
   (.agents | has("poteto-agent") | not) and
   (.agents | has("comment-sicko") | not) and
   .mcp.servers.posthog == {"type":"remote","url":"https://mcp.posthog.com/mcp","disabled":false,"codemode":false} and

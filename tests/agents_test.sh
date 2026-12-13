@@ -157,7 +157,7 @@ readonly CLAUDE_WORK_OVERLAY='.config/dotfiles/claude/work.json'
 readonly CLAUDE_LAUNCHER='.local/bin/claude-dotfiles'
 readonly CLAUDE_MANAGED_PATHS=(
   "$CLAUDE_OVERLAY" "$CLAUDE_WORK_OVERLAY" "$CLAUDE_LAUNCHER" .local/bin/claude-personal .local/bin/claude-work
-  .config/dotfiles/agents/models.md
+  .config/dotfiles/agents/models.md .config/dotfiles/agents/profiles.toml
 )
 
 run_agents_area() {

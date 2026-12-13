@@ -42,6 +42,8 @@ native="$(type -P claude || true)"
   exit 126
 }
 
+export DOTFILES_LAUNCH_PROFILE="$profile"
+work_home="$HOME/.local/share/dotfiles/agents/work/claude"
 if [[ "$profile" == work ]]; then
   # The work key comes from the environment or the host-owned truefoundry bundle.
   if [[ -z "${TFY_API_KEY:-}" ]]; then
@@ -57,9 +59,19 @@ if [[ "$profile" == work ]]; then
     export DOTFILES_TFY_BUNDLE_LOADED=1
     exec "$secret" exec-env truefoundry -- "$0" work "$@"
   fi
-  export ANTHROPIC_AUTH_TOKEN="$TFY_API_KEY"
+  (umask 077; mkdir -p -- "$work_home")
+  [[ -O "$work_home" && "$(realpath -- "$work_home")" == "$work_home" ]] ||
+    { printf 'unsafe Claude work directory\n' >&2; exit 1; }
+  for item in skills CLAUDE.md; do
+    link="$work_home/$item"
+    ln -sT -- "$HOME/.claude/$item" "$link" 2>/dev/null ||
+      [[ -L "$link" && "$(readlink -- "$link")" == "$HOME/.claude/$item" ]] ||
+      { printf 'conflicting Claude work attachment: %s\n' "$link" >&2; exit 1; }
+  done
+  export CLAUDE_CONFIG_DIR="$work_home" ANTHROPIC_AUTH_TOKEN="$TFY_API_KEY"
   unset ANTHROPIC_BASE_URL TFY_API_KEY ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN
 else
+  [[ "${CLAUDE_CONFIG_DIR:-}" != "$work_home" ]] || unset CLAUDE_CONFIG_DIR
   unset ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL TFY_API_KEY
 fi
 unset DOTFILES_TFY_BUNDLE_LOADED
