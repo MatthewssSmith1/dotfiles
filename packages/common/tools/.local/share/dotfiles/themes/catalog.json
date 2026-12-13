@@ -1,17 +1,19 @@
 {
   "version": 1,
   "eligible": [
+    "anduril-bluechip",
     "catppuccin",
     "catppuccin-latte",
     "everforest",
     "gruvbox",
+    "jade-horse",
     "kanagawa",
     "matte-black",
     "nord",
-    "osaka-jade",
     "retro-82",
     "ristretto",
     "solitude",
+    "starship",
     "tokyo-night"
   ],
   "supported": {
@@ -20,7 +22,7 @@
       "neovim": {
         "plugin": "catppuccin/nvim",
         "name": "catppuccin",
-        "colorscheme": "catppuccin-nvim"
+        "colorscheme": "catppuccin-mocha"
       }
     },
     "everforest": {

@@ -302,7 +302,7 @@ generate_theme_catalog() {
     {version: 1,
      eligible: ($stock[0].themes - ($hidden | split("\n") | map(select(length > 0))) | sort),
      supported: {
-       "catppuccin": {colors: "catppuccin/colors.toml", neovim: {plugin: "catppuccin/nvim", name: "catppuccin", colorscheme: "catppuccin-nvim"}},
+       "catppuccin": {colors: "catppuccin/colors.toml", neovim: {plugin: "catppuccin/nvim", name: "catppuccin", colorscheme: "catppuccin-mocha"}},
        "everforest": {colors: "everforest/colors.toml", neovim: {plugin: "neanias/everforest-nvim", name: "everforest-nvim", colorscheme: "everforest", background: "soft"}},
        "tokyo-night": {colors: "tokyo-night/colors.toml", neovim: {plugin: "folke/tokyonight.nvim", name: "tokyonight.nvim", colorscheme: "tokyonight-night"}}
      }}' > "$root/catalog.json"
@@ -381,7 +381,7 @@ EOF
 }
 
 enumerate_nvim_assembly() {
-  local mode blob path relative index subtree rows
+  local mode blob path relative index rows
 
   rows="$(enumerate_tree lazyvim-starter '')"
   [[ -n "$rows" ]] || die "missing source tree in pin 'lazyvim-starter'"
@@ -392,25 +392,11 @@ enumerate_nvim_assembly() {
       "$NVIM_DESTINATION_PREFIX/$path"
   done <<< "$rows"
 
-  local -a overlay_rows=()
-  for subtree in "${OVERLAY_SUBTREES[@]}"; do
-    rows="$(enumerate_tree omarchy-pkgs "$OVERLAY_PREFIX/$subtree")"
-    [[ -n "$rows" ]] || \
-      die "missing source path in pin 'omarchy-pkgs': $OVERLAY_PREFIX/$subtree"
-    while IFS=$'\t' read -r mode blob path; do
-      overlay_rows+=("$mode"$'\t'"$blob"$'\t'"$path")
-    done <<< "$rows"
-  done
-  for path in "${OVERLAY_FILES[@]}"; do
-    lookup_tree_entry omarchy-pkgs "$OVERLAY_PREFIX/$path" || \
-      die "missing source path in pin 'omarchy-pkgs': $OVERLAY_PREFIX/$path"
-    overlay_rows+=("$ENTRY_MODE"$'\t'"$ENTRY_BLOB"$'\t'"$OVERLAY_PREFIX/$path")
-  done
-
-  local row
-  for row in "${overlay_rows[@]}"; do
-    IFS=$'\t' read -r mode blob path <<< "$row"
-    relative="${path#"$OVERLAY_PREFIX/"}"
+  for relative in "${OVERLAY_FILES[@]}"; do
+    path="$OVERLAY_PREFIX/${relative##*/}"
+    lookup_tree_entry omarchy-pkgs "$path" || die "missing source path in pin 'omarchy-pkgs': $path"
+    mode="$ENTRY_MODE"
+    blob="$ENTRY_BLOB"
     is_safe_relative_path "$relative" || die "unsafe source path in pin 'omarchy-pkgs': $path"
     if [[ -n "${NVIM_RECORD_INDEX[$relative]+x}" ]]; then
       # The overlay file replaces the starter file at the same relative path;
@@ -482,7 +468,7 @@ apply_ubuntu_bash_portability_policy() {
       "$line" == alias\ a=*omarchy-agent\ --inline* ]]; then
       continue
     fi
-    [[ "$line" != alias\ *tmux\ * && "$line" != alias\ *tdl\ * ]] || continue
+    [[ "$line" != alias\ *tmux\ * && "$line" != alias\ *tdl\ * && "$line" != alias\ ca=*agy* ]] || continue
     printf '%s\n' "$line"
   done < "$source"
 }

@@ -79,7 +79,7 @@ dotfiles-theme check
 
 Generated output lives in `${XDG_STATE_HOME:-~/.local/state}/dotfiles/theme/ubuntu/`. A `sync.lock` serializes writers and read-only observations. Each complete `generation-*` contains OpenCode palette/CLI JSON, Herdr and Starship TOML, an accent, and the applied slug. An atomic `current` symlink publishes the generation after validation. Prior generations are retained for processes using resolved paths. Failed validation leaves the previous selection and generation active; failed selection publication rolls back the generation pointer. An interrupted process can leave selection/output out of sync: `check` detects this and `sync` repairs it.
 
-Tools apply and Ubuntu OpenCode apply synchronize available integration. Tools check detects stale output. A discovered managed OpenCode launcher enables the generated discovery link `${XDG_CONFIG_HOME:-~/.config}/opencode/themes/dotfiles-host.json`; conflicting user files are refused. App settings are derived from repository baselines, never written through Stow links. Herdr's installed 0.8.2 runtime additionally validates generated config in an isolated temporary home.
+Tools apply and Ubuntu OpenCode apply synchronize available integration. Tools check detects stale output. A discovered managed OpenCode launcher enables the generated discovery link `${XDG_CONFIG_HOME:-~/.config}/opencode/themes/dotfiles-host.json`; conflicting user files are refused. App settings are derived from repository baselines, never written through Stow links. Herdr's installed 0.9.5 runtime additionally validates generated config in an isolated temporary home.
 
 | Application | Ubuntu behavior |
 | --- | --- |

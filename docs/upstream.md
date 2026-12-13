@@ -12,19 +12,17 @@ Use one active tracked baseline. Git history provides rollback; do not retain a 
 
 ## Active Pins
 
-The recorded upstream inventory includes Omarchy core, the LazyVim starter, and the Omarchy Neovim overlay in `omarchy-pkgs`. Exact repositories, immutable commits, release identities, blob IDs, transforms, and artifact hashes live in [`manifests/sources.json`](../manifests/sources.json); the accepted core proposal is [`manifests/proposals/2026-09-26-omarchy-v4.0.4-core.json`](../manifests/proposals/2026-09-26-omarchy-v4.0.4-core.json). Core is pinned to lightweight tag `v4.0.4`'s commit `c668141e9c42b13c80c9ca4ea108e11708c5e8a5`. The independently selected historical package is `omarchy-nvim 2026.8.13-1`; its package identity is recorded on the two Neovim inputs and is not a claim that it matches the core release or personal configuration.
+The recorded upstream inventory includes Omarchy core, the LazyVim starter, and the Omarchy Neovim overlay in `omarchy-pkgs`. Exact repositories, immutable commits, release identities, blob IDs, transforms, and artifact hashes live in [`manifests/sources.json`](../manifests/sources.json); the accepted core proposal is [`manifests/proposals/2026-12-13-omarchy-v4.6.0-stable.json`](../manifests/proposals/2026-12-13-omarchy-v4.6.0-stable.json). Core is pinned to peeled annotated tag `v4.6.0`'s commit `1b37ae97a9c2f52ed8ad156182f6b6505175d10e`. The independently selected historical package is `omarchy-nvim 2026.9.21-8`; its package identity is recorded on the two Neovim inputs and is not a claim that it matches the core release or personal configuration.
 
 There is no standalone Omarchy Neovim repository. The released configuration is assembled from three inputs:
 
 1. The LazyVim starter tree at the pinned commit. The release's PKGBUILD pins this input by tarball checksum; the pinned commit was verified equal to that checksum.
-2. The overlay files tracked in `omarchy-pkgs` under `pkgbuilds/omarchy-nvim/` at the pinned commit (`lua/`, `plugin/`, `lazyvim.json`).
+2. The overlay files tracked in `omarchy-pkgs` under `pkgbuilds/omarchy-nvim/` at the pinned commit (flat files mapped to the install paths in PKGBUILD).
 3. Overlay `lua/config/options.lua`, which replaces the starter file. The manifest records the replaced starter blob as overwrite provenance.
 
-The pinned package commit predates the recorded package build by 19 minutes. Its PKGBUILD's starter archive checksum resolves to the recorded immutable starter commit. The build-generated `lazy-lock.json` is committed at [`packages/upstream/nvim/.config/nvim/lazy-lock.json`](../packages/upstream/nvim/.config/nvim/lazy-lock.json). On 2026-08-26 the stable database, package, and detached signature were retrieved and the signature, repository checksum, PKGBUILD identity, starter archive, package metadata, and complete packaged configuration were verified.
+The build timestamp precedes the package merge commit by 53 seconds; the signature follows that commit and the PKGBUILD checksum matches exactly. Its PKGBUILD's starter archive checksum resolves to the recorded immutable starter commit. The build-generated `lazy-lock.json` is committed at [`packages/upstream/nvim/.config/nvim/lazy-lock.json`](../packages/upstream/nvim/.config/nvim/lazy-lock.json). On 2026-12-13 the stable database, package, and detached signature were retrieved and the signature, repository checksum, PKGBUILD identity, starter archive, package metadata, and complete packaged configuration were verified.
 
-For the `v4.0.1` to `v4.0.3` core refresh, all 24 distinct tracked core source paths were identical in bytes and modes, so the Ubuntu transforms remain unchanged. Native menu and shortcut changes plus fingerprint and AMDGPU compatibility were reviewed; no adjustments were required.
-
-For the `v4.0.3` to `v4.0.4` core refresh, the 16 changed upstream paths cover the `linux-omarchy` kernel migration, matching headers and DKMS setup, boot ordering, migrations, installer documentation, and tests. None overlaps the 24 distinct tracked core source paths; their blobs and modes, the Ubuntu transforms, and all snapshot files remain unchanged. No portable payload adjustment was required.
+The 4.6.0 refresh adopts lazy Bash completion and the updated file picker. Ubuntu uses the portable shell, Readline and curated aliases. Agent dispatch, PATH, session naming and worktree hooks remain host-specific. Herdr's portable adapter uses the transparent tab bar and dark active text, replacing the pacman update section with mise policy. The signed package adds lualine transparency and updates clipboard handling and Monokai provenance. The core Aether template and the package's separate theme plugin inventory remain independent.
 
 ## Manifest
 
@@ -49,8 +47,8 @@ The single active snapshot root is `packages/upstream`. It contains:
 
 - `git/.config/git/config` and `starship/.config/starship.toml`, mapped to their XDG home destinations. Git comes from the immutable source commit even when an installed v4 tree does not expose the desired baseline.
 - `nvim/.config/nvim/`, the retained historical snapshot and released lockfile, is evidence rather than a deployed editor payload.
-- `reference/omarchy/config/herdr/config.toml`, the complete `reference/omarchy/default/bash/` tree (including Herdr helpers), and Tokyo Night's `colors.toml`, legacy `neovim.lua`, and v4 `default/themed/neovim.lua.tpl`. These are exact reference inputs, not home payloads.
-- `reference/omarchy/themes/{catppuccin,everforest}/` contains byte-exact palettes and Neovim specs from the same v4.0.4 core pin. Tokyo Night's existing reference inputs remain pinned.
+- `reference/omarchy/config/herdr/config.toml`, the `reference/omarchy/default/bash/` tree excluding the retired tmux helper, and Tokyo Night's `colors.toml`, legacy `neovim.lua`, and v4 `default/themed/neovim.lua.tpl`. These are exact reference inputs, not home payloads.
+- `reference/omarchy/themes/{catppuccin,everforest}/` contains byte-exact palettes and Neovim specs from the same v4.6.0 core pin. Tokyo Night's existing reference inputs remain pinned.
 
 ## Portable Theme Catalog
 
@@ -67,7 +65,7 @@ The implemented interface has separate verification and update modes:
 
 ```text
 scripts/upstream verify
-scripts/upstream sync --proposal manifests/proposals/2026-09-26-omarchy-v4.0.4-core.json
+scripts/upstream sync --proposal manifests/proposals/2026-12-13-omarchy-v4.6.0-stable.json
 scripts/upstream sync --proposal manifests/proposals/2026-09-27-omarchy-theme-catalog.json
 ```
 
@@ -77,7 +75,7 @@ The proposal records every requested human-readable version, immutable commit, r
 
 `sync` is the only baseline operation allowed to use the network. It accepts only the three exact HTTPS repositories above and fetches proposal commits by immutable 40-character ID with tags disabled, prompts disabled, object checking enabled, and HTTPS as the only production Git protocol. It creates `.upstream-staging.*` beside the active snapshot, verifies each selected Git path, blob, and mode, assembles a candidate snapshot and manifest, preserves the fixed-hash lockfile artifact, and runs offline candidate verification before replacement. Failures before or during candidate verification remove staging and leave the active baseline unchanged. If replacement is interrupted, cleanup restores the old snapshot and manifest together; failed restoration preserves staging and reports its path for manual recovery.
 
-The Bash baseline has two Ubuntu portability transforms. Historical Neovim snapshot transforms and the overlay overwrite for `lua/config/options.lua` describe the former assembled upstream editor, not policy for the personal editor.
+The Bash baseline filters desktop-only and retired multiplexer aliases on Ubuntu. Historical Neovim snapshot transforms and the overlay overwrite for `lua/config/options.lua` describe the former assembled upstream editor, not policy for the personal editor.
 
 Synchronization must never:
 
@@ -108,12 +106,12 @@ Selected upstream files are committed directly so ordinary Git diffs show baseli
 ## References
 
 - [Omarchy repository](https://github.com/basecamp/omarchy)
-- [Omarchy v4.0.4](https://github.com/basecamp/omarchy/tree/v4.0.4)
-- [Omarchy Git configuration](https://github.com/basecamp/omarchy/blob/v4.0.4/config/git/config)
-- [Omarchy Bash defaults](https://github.com/basecamp/omarchy/tree/v4.0.4/default/bash)
-- [Omarchy Herdr configuration](https://github.com/basecamp/omarchy/blob/v4.0.4/config/herdr/config.toml)
-- [Tokyo Night palette](https://github.com/basecamp/omarchy/blob/v4.0.4/themes/tokyo-night/colors.toml)
-- [Omarchy v4 Neovim theme template](https://github.com/basecamp/omarchy/blob/v4.0.4/default/themed/neovim.lua.tpl)
+- [Omarchy v4.6.0](https://github.com/basecamp/omarchy/tree/v4.6.0)
+- [Omarchy Git configuration](https://github.com/basecamp/omarchy/blob/v4.6.0/config/git/config)
+- [Omarchy Bash defaults](https://github.com/basecamp/omarchy/tree/v4.6.0/default/bash)
+- [Omarchy Herdr configuration](https://github.com/basecamp/omarchy/blob/v4.6.0/config/herdr/config.toml)
+- [Tokyo Night palette](https://github.com/basecamp/omarchy/blob/v4.6.0/themes/tokyo-night/colors.toml)
+- [Omarchy v4 Neovim theme template](https://github.com/basecamp/omarchy/blob/v4.6.0/default/themed/neovim.lua.tpl)
 - [LazyVim starter](https://github.com/LazyVim/starter)
 - [Omarchy Neovim PKGBUILD and overlay](https://github.com/omacom-io/omarchy-pkgs/tree/master/pkgbuilds/omarchy-nvim)
 - [LazyVim configuration](https://www.lazyvim.org/configuration)

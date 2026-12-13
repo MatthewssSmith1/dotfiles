@@ -7,7 +7,7 @@ local state = vim.env.HOME .. "/.local/state/omarchy/current"
 local supported = {
   ["tokyo-night"] = { plugin = "folke/tokyonight.nvim", colorscheme = "tokyonight-night" },
   everforest = { plugin = "neanias/everforest-nvim", colorscheme = "everforest", background = "soft" },
-  catppuccin = { plugin = "catppuccin/nvim", colorscheme = "catppuccin-nvim" },
+  catppuccin = { plugin = "catppuccin/nvim", colorscheme = "catppuccin-mocha" },
 }
 local fallback = supported["tokyo-night"]
 local last_warning
@@ -63,7 +63,11 @@ local function validated(slug, spec)
   local priority = slug == "everforest" and "" or "priority=1000,"
   local background = slug == "everforest" and 'background="soft",' or ""
   local first = '{"' .. plugin .. '",' .. name .. priority .. '}'
-  if slug == "everforest" then first = '{"' .. plugin .. '"}' end
+  if slug == "everforest" then
+    first = '{"' .. plugin .. '",config=function()require("everforest").setup({transparent_background_level=2,})end,}'
+  elseif slug == "catppuccin" then
+    first = first:sub(1, -2) .. "opts={transparent_background=true,float={transparent=true,},},}"
+  end
   local expected_spec = 'return{' .. first .. ',{"LazyVim/LazyVim",opts={colorscheme="' .. scheme .. '",' .. background .. '},},}'
   if compact == expected_spec then
     return expected
@@ -87,7 +91,7 @@ function M.apply(selected)
   local previous = current
   local ok, err = pcall(function()
     if selected == supported.everforest then
-      require("everforest").setup({ background = selected.background })
+      require("everforest").setup({ background = selected.background, transparent_background_level = 2 })
     end
     vim.opt.background = "dark"
     vim.cmd.colorscheme(selected.colorscheme)

@@ -1,13 +1,13 @@
 # Herdr area: native validation or an Ubuntu lean package-only closure.
 
-readonly HERDR_VERSION='0.8.2'
-readonly HERDR_NATIVE_PACKAGE='herdr 0.8.2-1'
+readonly HERDR_VERSION='0.9.5'
+readonly HERDR_NATIVE_PACKAGE='herdr 0.9.5-1'
 readonly HERDR_SELECTOR="aqua:ogulcancelik/herdr@$HERDR_VERSION"
 readonly HERDR_CONFIG='.config/herdr/config.toml'
 readonly HERDR_REFERENCE='packages/upstream/reference/omarchy/config/herdr/config.toml'
 readonly HERDR_UBUNTU_CONFIG='packages/ubuntu/herdr/.config/herdr/config.toml'
 readonly HERDR_UBUNTU_PREAMBLE=$'onboarding = false\n\n[update]\nversion_check = false\nmanifest_check = true\n\n'
-# The accepted snapshot ends in [ui]; append reviewed personal UI preferences.
+# Replace the trailing pacman update section with mise policy in the preamble.
 readonly HERDR_UBUNTU_PREFERENCES=$'agent_panel_sort = "priority"\nhost_cursor = "native"\nstatus_indicators = "symbols"\n'
 readonly HERDR_MOSHI_PATH='.config/systemd/user/moshi-hook.service.d/10-herdr-path.conf'
 readonly HERDR_MOSHI_PATH_CONTENT=$'[Service]\nEnvironment=PATH=%h/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin\n'
@@ -103,7 +103,7 @@ validate_herdr_ubuntu_derivation() {
   local reference="$DOTFILES_DIR/$HERDR_REFERENCE"
   local ubuntu_config="$DOTFILES_DIR/$HERDR_UBUNTU_CONFIG"
   [[ -f "$ubuntu_config" && ! -L "$ubuntu_config" ]] || die 'Ubuntu Herdr config is missing or unsafe'
-  cmp -s -- "$ubuntu_config" <(printf '%s' "$HERDR_UBUNTU_PREAMBLE"; cat -- "$reference"; printf '%s' "$HERDR_UBUNTU_PREFERENCES") ||
+  cmp -s -- "$ubuntu_config" <(printf '%s' "$HERDR_UBUNTU_PREAMBLE"; sed '/^\[update\]$/,$d' "$reference"; printf '%s' "$HERDR_UBUNTU_PREFERENCES") ||
     die 'Ubuntu Herdr config is not the exact policy preamble plus accepted v4 snapshot and reviewed UI preferences'
 }
 
@@ -146,8 +146,8 @@ validate_herdr_closure() {
     validate_herdr_ubuntu_derivation
     cmp -s -- "$DOTFILES_DIR/packages/ubuntu/herdr/$HERDR_MOSHI_PATH" \
       <(printf '%s' "$HERDR_MOSHI_PATH_CONTENT") || die 'Ubuntu Moshi Herdr PATH drop-in bytes are not exact'
-    grep -qxF '"aqua:ogulcancelik/herdr" = "0.8.2"' "$selector" ||
-      die 'Ubuntu Herdr mise selector is not the accepted 0.8.2 release'
+    grep -qxF '"aqua:ogulcancelik/herdr" = "0.9.5"' "$selector" ||
+      die 'Ubuntu Herdr mise selector is not the accepted 0.9.5 release'
     lean_scan_expected_targets 'Ubuntu Herdr package' "${expected_targets[@]}"
     for index in "${!LEAN_TARGET_PATHS[@]}"; do
       relative="${LEAN_TARGET_PATHS[index]}"

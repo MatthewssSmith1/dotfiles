@@ -11,13 +11,13 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/lib/harness.sh"
 readonly TEMP_ROOT="$TEST_ROOT"
 
 readonly UPSTREAM="$REPO_DIR/scripts/upstream"
-readonly EXPECTED_COMMIT='c668141e9c42b13c80c9ca4ea108e11708c5e8a5'
+readonly EXPECTED_COMMIT='1b37ae97a9c2f52ed8ad156182f6b6505175d10e'
 readonly EXPECTED_BLOB='0f8e979785bb2a451f42cd494517d12eabcd54bf'
-readonly NVIM_EVIDENCE_REL='docs/artifacts/omarchy-nvim-2026.8.13-1'
+readonly NVIM_EVIDENCE_REL='docs/artifacts/omarchy-nvim-2026.9.21-8'
 readonly NVIM_EVIDENCE="$REPO_DIR/$NVIM_EVIDENCE_REL"
-readonly STABLE_DB_SHA256='343e0ad01825e9ef25b5def4dc5d0e10deb4ac50ffa38d28ad94f31eea23914d'
-readonly PACKAGE_SHA256='ff7cca4d58198ef6ea0c16ff93bd0369b307a40fae4ed300f6a2a75bb444fe1f'
-readonly SIGNATURE_SHA256='f369681f596df6107fc44d6c36cbfcb5228443ff4d001ef8d008320b8d8ea430'
+readonly STABLE_DB_SHA256='b0cc0874e89a0b7d8927d5f51996c41e1f3335a4065dfcfd363c86d82f5956ff'
+readonly PACKAGE_SHA256='cc4597763552d9e4d98e36ecf918c1bb50e07695cb8f2938fe560a12cf7cb7f9'
+readonly SIGNATURE_SHA256='3643531ccaaf5733347f8f32ff95e1b264b4e394ae72f52700a5aeaabb5944d4'
 readonly BASH_REFERENCE_ROOT='packages/upstream/reference/omarchy/default/bash'
 readonly BASH_PAYLOAD_ROOT='packages/upstream/bash/.config/dotfiles/upstream/bash'
 readonly BASH_MAPPINGS=(
@@ -26,7 +26,7 @@ readonly BASH_MAPPINGS=(
   'inputrc|inputrc|none'
 )
 readonly LOCK_SOURCE="$REPO_DIR/packages/upstream/nvim/.config/nvim/lazy-lock.json"
-readonly LOCK_SHA256='f8693f2607088055adef508221e288b378a8df97411e0d726cbdb672d963a8ca'
+readonly LOCK_SHA256='3f1dafcd15129e01273dae249cc370888b528e2e6743fb5ce041e14a5f3de767'
 
 # Local override: these tests exercise arbitrary commands (scripts/upstream,
 # sync_checkout) with a description argument, unlike the harness expect_failure
@@ -125,7 +125,7 @@ make_repositories() {
   write_file "$OMARCHY_REPO/themes/everforest/colors.toml" $'accent = "#a7c080"\n'
   write_file "$OMARCHY_REPO/themes/everforest/neovim.lua" $'return { colorscheme = "everforest" }\n'
   write_file "$OMARCHY_REPO/themes/catppuccin/colors.toml" $'accent = "#89b4fa"\n'
-  write_file "$OMARCHY_REPO/themes/catppuccin/neovim.lua" $'return { colorscheme = "catppuccin-nvim" }\n'
+  write_file "$OMARCHY_REPO/themes/catppuccin/neovim.lua" $'return { colorscheme = "catppuccin-mocha" }\n'
   write_file "$OMARCHY_REPO/themes/hidden-fixture/colors.toml" $'accent = "#000000"\n'
   write_file "$OMARCHY_REPO/default/bash/shell" $'shopt -s histappend\n'
   write_file "$OMARCHY_REPO/default/bash/aliases" $'alias a=\'omarchy-agent --inline\'\nalias g=git\n'
@@ -141,10 +141,11 @@ make_repositories() {
   write_file "$STARTER_REPO/plugin/starter.lua" $'vim.g.starter = true\n'
   STARTER_COMMIT="$(commit_repo "$STARTER_REPO" 'starter fixture')"
 
-  write_file "$PKGS_REPO/pkgbuilds/omarchy-nvim/lua/config/keymaps.lua" $'vim.keymap.set("n", "x", "overlay")\n'
-  write_file "$PKGS_REPO/pkgbuilds/omarchy-nvim/lua/config/options.lua" $'vim.opt.number = false\n'
-  write_file "$PKGS_REPO/pkgbuilds/omarchy-nvim/lua/config/remote_clipboard.lua" $'return { setup = function() end }\n'
-  write_file "$PKGS_REPO/pkgbuilds/omarchy-nvim/plugin/overlay.lua" $'vim.g.overlay = true\n'
+  for plugin in all-themes disable-news-alert lualine-transparent omarchy-theme-hotreload snacks-animated-scrolling-off transparency; do
+    write_file "$PKGS_REPO/pkgbuilds/omarchy-nvim/$plugin.lua" $'return {}\n'
+  done
+  write_file "$PKGS_REPO/pkgbuilds/omarchy-nvim/options.lua" $'vim.opt.number = false\n'
+  write_file "$PKGS_REPO/pkgbuilds/omarchy-nvim/remote_clipboard.lua" $'return { setup = function() end }\n'
   write_file "$PKGS_REPO/pkgbuilds/omarchy-nvim/lazyvim.json" $'{"extras":[]}\n'
   PKGS_COMMIT="$(commit_repo "$PKGS_REPO" 'package overlay fixture')"
 
@@ -174,7 +175,7 @@ seed_active_checkout() {
        snapshot:"packages/upstream/git/.config/git/config",
        destination:{root:"home", path:".config/git/config", mode:"100644"}, transform:"none"
      }], artifacts:[{
-       id:"omarchy-nvim-lazy-lock", release:"omarchy-nvim 2026.8.13-1",
+       id:"omarchy-nvim-lazy-lock", release:"omarchy-nvim 2026.9.21-8",
        snapshot:"packages/upstream/nvim/.config/nvim/lazy-lock.json",
        destination:{root:"home", path:".config/nvim/lazy-lock.json", mode:"100644"},
        sha256:$lock_hash, provenance:{artifact:"fixture package", artifact_sha256:("2"*64),
@@ -232,18 +233,18 @@ for evidence_file in README.md SHA256SUMS package.sig.b64 omarchy-signing-key.as
 done
 grep -Fx "$STABLE_DB_SHA256  omarchy.db" "$NVIM_EVIDENCE/SHA256SUMS" >/dev/null || \
   fail 'stable repository database checksum evidence drifted'
-grep -Fx "$PACKAGE_SHA256  omarchy-nvim-2026.8.13-1-any.pkg.tar.zst" \
+grep -Fx "$PACKAGE_SHA256  omarchy-nvim-2026.9.21-8-x86_64.pkg.tar.zst" \
   "$NVIM_EVIDENCE/SHA256SUMS" >/dev/null || fail 'stable package checksum evidence drifted'
-grep -Fx "$SIGNATURE_SHA256  omarchy-nvim-2026.8.13-1-any.pkg.tar.zst.sig" \
+grep -Fx "$SIGNATURE_SHA256  omarchy-nvim-2026.9.21-8-x86_64.pkg.tar.zst.sig" \
   "$NVIM_EVIDENCE/SHA256SUMS" >/dev/null || fail 'stable package signature checksum evidence drifted'
 [[ "$(base64 -d "$NVIM_EVIDENCE/package.sig.b64" | sha256sum | cut -d' ' -f1)" == \
   "$SIGNATURE_SHA256" ]] || fail 'preserved detached signature bytes drifted'
 [[ "$(sha256sum "$NVIM_EVIDENCE/omarchy-signing-key.asc" | cut -d' ' -f1)" == \
   '15d6aac44df688165b2ea35fe0b23af239bbc66a6909c10a5c219e8d94b707de' ]] || \
   fail 'preserved Omarchy signing key drifted'
-grep -Fx 'pkgver = 2026.8.13-1' "$NVIM_EVIDENCE/.PKGINFO" >/dev/null || \
+grep -Fx 'pkgver = 2026.9.21-8' "$NVIM_EVIDENCE/.PKGINFO" >/dev/null || \
   fail 'preserved package identity drifted'
-grep -Fx 'pkgbuild_sha256sum = c91107a63b402fd58c1a614fe67e2d9c8f9fe5da2638233b3eccbbd126c4b106' \
+grep -Fx 'pkgbuild_sha256sum = 77ef252a283eb5ae8ad54310dd2d4e5b1e6f808bdcc8a20e63e2c04851250e28' \
   "$NVIM_EVIDENCE/.BUILDINFO" >/dev/null || fail 'preserved PKGBUILD identity drifted'
 grep -Fx '%VERSION%' "$NVIM_EVIDENCE/repository.desc" >/dev/null || \
   fail 'stable repository package record is malformed'
@@ -271,27 +272,27 @@ cmp -s "$snapshot_hashes" "$NVIM_EVIDENCE/config.sha256" || \
 jq -e '
   .artifacts == [{
     id: "omarchy-nvim-lazy-lock",
-    release: "omarchy-nvim 2026.8.13-1",
+    release: "omarchy-nvim 2026.9.21-8",
     snapshot: "packages/upstream/nvim/.config/nvim/lazy-lock.json",
     destination: {root: "home", path: ".config/nvim/lazy-lock.json", mode: "100644"},
-    sha256: "f8693f2607088055adef508221e288b378a8df97411e0d726cbdb672d963a8ca",
+    sha256: "3f1dafcd15129e01273dae249cc370888b528e2e6743fb5ce041e14a5f3de767",
     provenance: {
-      artifact: "omarchy-nvim-2026.8.13-1-any.pkg.tar.zst",
-      artifact_sha256: "ff7cca4d58198ef6ea0c16ff93bd0369b307a40fae4ed300f6a2a75bb444fe1f",
-      build_date: "2026-08-13T12:50:48Z",
-      extracted: "2026-08-26; full packaged config matched committed snapshot",
+      artifact: "omarchy-nvim-2026.9.21-8-x86_64.pkg.tar.zst",
+      artifact_sha256: "cc4597763552d9e4d98e36ecf918c1bb50e07695cb8f2938fe560a12cf7cb7f9",
+      build_date: "2026-12-06T00:54:05Z",
+      extracted: "2026-12-13; config verified before offline bootstrap transforms",
       trust: "verified signed stable package; archive omitted due size",
-      record: "docs/artifacts/omarchy-nvim-2026.8.13-1/README.md"
+      record: "docs/artifacts/omarchy-nvim-2026.9.21-8/README.md"
     }
   }]
 ' "$REPO_DIR/manifests/sources.json" >/dev/null || fail 'accepted stable artifact provenance drifted'
 jq -e '
   [.pins[] | [.id, .commit, (.package_identity // "-")]] == [
-    ["omarchy", "c668141e9c42b13c80c9ca4ea108e11708c5e8a5", "-"],
-    ["lazyvim-starter", "803bc181d7c0d6d5eeba9274d9be49b287294d99", "omarchy-nvim 2026.8.13-1"],
-    ["omarchy-pkgs", "f20649b0a41ccc700e41d8a1d402b337a0f75cd4", "omarchy-nvim 2026.8.13-1"]
+    ["omarchy", "1b37ae97a9c2f52ed8ad156182f6b6505175d10e", "-"],
+    ["lazyvim-starter", "803bc181d7c0d6d5eeba9274d9be49b287294d99", "omarchy-nvim 2026.9.21-8"],
+    ["omarchy-pkgs", "ce86c3a4d02c21b2e7d95ab9fff166ba660eac0b", "omarchy-nvim 2026.9.21-8"]
   ]
-' "$REPO_DIR/manifests/proposals/2026-09-26-omarchy-v4.0.4-core.json" >/dev/null || \
+' "$REPO_DIR/manifests/proposals/2026-12-13-omarchy-v4.6.0-stable.json" >/dev/null || \
   fail 'accepted stable pin proposal drifted'
 
 # Verification succeeds from a moved checkout with spaces and prints its pins.
@@ -301,7 +302,7 @@ success_output="$(HOME="$TEMP_ROOT/empty-home" "$moved_checkout/scripts/upstream
   fail 'verification failed from a moved checkout'
 [[ "$success_output" == *"$EXPECTED_COMMIT"* ]] || fail 'verification did not print the commit pin'
 [[ "$success_output" == *"$EXPECTED_BLOB"* ]] || fail 'verification did not print the blob pin'
-[[ "$success_output" == *'v4.0.4'* ]] || fail 'verification did not print the release pin'
+[[ "$success_output" == *'v4.6.0'* ]] || fail 'verification did not print the release pin'
 
 # The deployable Bash payload matches its pinned reference and manifest
 # mapping, and excluded sources are never materialized.
@@ -504,8 +505,8 @@ new_fixture 'artifact-hash'
 mkdir -p "$FIXTURE/packages/upstream/nvim/.config/nvim"
 cp -p "$REPO_DIR/packages/upstream/nvim/.config/nvim/lazy-lock.json" \
   "$FIXTURE/packages/upstream/nvim/.config/nvim/lazy-lock.json"
-rewrite_manifest "$FIXTURE" --arg hash 'f8693f2607088055adef508221e288b378a8df97411e0d726cbdb672d963a8ca' '
-  .artifacts = [{id:"omarchy-nvim-lazy-lock", release:"omarchy-nvim 2026.8.13-1",
+rewrite_manifest "$FIXTURE" --arg hash '3f1dafcd15129e01273dae249cc370888b528e2e6743fb5ce041e14a5f3de767' '
+  .artifacts = [{id:"omarchy-nvim-lazy-lock", release:"omarchy-nvim 2026.9.21-8",
     snapshot:"packages/upstream/nvim/.config/nvim/lazy-lock.json",
     destination:{root:"home", path:".config/nvim/lazy-lock.json", mode:"100644"}, sha256:$hash,
     provenance:{artifact:"fixture", artifact_sha256:("2"*64), build_date:"2026-06-17",
@@ -609,16 +610,15 @@ jq -e --arg commit "$OMARCHY_COMMIT" '
     [$commit, "default/bash/inputrc", ".config/dotfiles/upstream/bash/inputrc", "none"]
   ]
 ' "$HAPPY/manifests/sources.json" >/dev/null || fail 'sync generated the wrong Bash payload provenance'
-[[ "$(cat "$HAPPY/packages/upstream/nvim/.config/nvim/lua/config/keymaps.lua")" == *overlay* ]] || fail 'overlay did not replace starter content'
+[[ "$(cat "$HAPPY/packages/upstream/nvim/.config/nvim/lua/config/keymaps.lua")" == *keymap* ]] || fail 'unmodified starter keymaps were lost'
 options="$HAPPY/packages/upstream/nvim/.config/nvim/lua/config/options.lua"
 [[ "$(< "$options")" == 'vim.opt.number = false' ]] || fail 'overlay options did not replace starter content'
 jq -e --arg starter "$STARTER_COMMIT" --arg pkgs "$PKGS_COMMIT" '
-  any(.sources[]; .source.path == "pkgbuilds/omarchy-nvim/lua/config/options.lua" and
+  any(.sources[]; .source.path == "pkgbuilds/omarchy-nvim/options.lua" and
     .commit == $pkgs and .transform.type == "overwrite" and
     .transform.replaces.commit == $starter and .transform.replaces.path == "lua/config/options.lua") and
-  any(.sources[]; .source.path == "pkgbuilds/omarchy-nvim/lua/config/keymaps.lua" and
-    .commit == $pkgs and .transform.type == "overwrite" and
-    .transform.replaces.commit == $starter and .transform.replaces.path == "lua/config/keymaps.lua")
+  any(.sources[]; .source.path == "pkgbuilds/omarchy-nvim/lualine-transparent.lua" and
+    .commit == $pkgs and .destination.path == ".config/nvim/lua/plugins/lualine-transparent.lua")
 ' "$HAPPY/manifests/sources.json" >/dev/null || fail 'overwrite manifest records are wrong'
 cmp -s "$LOCK_SOURCE" "$HAPPY/packages/upstream/nvim/.config/nvim/lazy-lock.json" || fail 'lazy-lock was not preserved'
 git -C "$REPO_DIR" ls-files --error-unmatch packages/upstream/nvim/.config/nvim/lazy-lock.json >/dev/null || \

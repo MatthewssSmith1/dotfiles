@@ -94,12 +94,17 @@ hdlm() {
 }
 
 hsl() {
-  [[ $# -eq 2 && $1 =~ ^[1-9][0-9]*$ ]] || { printf 'Usage: hsl <pane_count> <command>\n' >&2; return 1; }
+  [[ $# -ge 2 && $1 =~ ^[1-9][0-9]*$ ]] || { printf 'Usage: hsl <pane_count> <command> [args...]\n' >&2; return 1; }
   _herdr_require herdr jq awk || return
   _herdr_require_session || return
   local count=$1 cmd=$2 current_dir=$PWD cols=1 k col index rows j last pane
   local -a columns panes
   _herdr_require "${cmd%% *}" || return
+  if (( $# > 2 )); then
+    shift
+    printf -v cmd '%q ' "$@"
+    cmd=${cmd% }
+  fi
   herdr tab rename "$HERDR_TAB_ID" "$(basename "$current_dir")" >/dev/null || return
   while ((cols * cols < count)); do ((cols += 1)); done
   columns=("$HERDR_PANE_ID")

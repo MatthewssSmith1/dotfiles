@@ -1,0 +1,13 @@
+retrieved_at = 2026-12-13T20:52:26Z
+stable_database_url = https://pkgs.omarchy.org/stable/x86_64/omarchy.db
+stable_database_content_length = 121651
+stable_database_etag = 06483ecbc41e560556c5a174f6b7b1a1
+stable_database_last_modified = 2026-12-13T20:48:37Z
+package_url = https://pkgs.omarchy.org/stable/x86_64/omarchy-nvim-2026.9.21-8-x86_64.pkg.tar.zst
+package_content_length = 34483194
+package_etag = 14163ba9f518c6ed31ba9e98ad239d56
+package_last_modified = 2026-12-09T23:36:07Z
+signature_url = https://pkgs.omarchy.org/stable/x86_64/omarchy-nvim-2026.9.21-8-x86_64.pkg.tar.zst.sig
+signature_content_length = 119
+signature_etag = 60710f1d66d915ec7d9ba690569fdc5c
+signature_last_modified = 2026-12-09T23:36:06Z

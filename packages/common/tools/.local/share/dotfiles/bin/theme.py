@@ -21,7 +21,7 @@ NATIVE = HOME / ".local/state/omarchy/current"
 THEMES = Path(__file__).resolve().parent.parent / "themes"
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 REVIEWED = {
-    "catppuccin": {"plugin": "catppuccin/nvim", "name": "catppuccin", "colorscheme": "catppuccin-nvim"},
+    "catppuccin": {"plugin": "catppuccin/nvim", "name": "catppuccin", "colorscheme": "catppuccin-mocha"},
     "everforest": {"plugin": "neanias/everforest-nvim", "name": "everforest-nvim", "colorscheme": "everforest", "background": "soft"},
     "tokyo-night": {"plugin": "folke/tokyonight.nvim", "name": "tokyonight.nvim", "colorscheme": "tokyonight-night"},
 }

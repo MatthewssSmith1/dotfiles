@@ -192,15 +192,15 @@ herdr_reference="$REPO_DIR/packages/upstream/reference/omarchy/config/herdr/conf
 herdr_ubuntu="$REPO_DIR/packages/ubuntu/herdr/.config/herdr/config.toml"
 herdr_preamble=$'onboarding = false\n\n[update]\nversion_check = false\nmanifest_check = true\n\n'
 herdr_expected="$TEST_ROOT/herdr-ubuntu-expected.toml"
-{ printf '%s' "$herdr_preamble"; cat "$herdr_reference"; printf 'agent_panel_sort = "priority"\nhost_cursor = "native"\nstatus_indicators = "symbols"\n'; } > "$herdr_expected"
+{ printf '%s' "$herdr_preamble"; sed '/^\[update\]$/,$d' "$herdr_reference"; printf 'agent_panel_sort = "priority"\nhost_cursor = "native"\nstatus_indicators = "symbols"\n'; } > "$herdr_expected"
 cmp -s "$herdr_ubuntu" "$herdr_expected" || fail 'Ubuntu Herdr config is not the exact policy derivation'
-! grep -qE '^(\[update\]|(onboarding|version_check|manifest_check)[[:space:]]*=)' "$herdr_reference" ||
+! grep -qE '^(onboarding|manifest_check)[[:space:]]*=' "$herdr_reference" ||
   fail 'immutable Herdr reference contains Ubuntu policy'
 [[ "$(grep -c '^onboarding = false$' "$herdr_ubuntu")" == 1 &&
   "$(grep -c '^version_check = false$' "$herdr_ubuntu")" == 1 &&
   "$(grep -c '^manifest_check = true$' "$herdr_ubuntu")" == 1 ]] ||
   fail 'Ubuntu Herdr policy values are not exact'
-grep -qxF '"aqua:ogulcancelik/herdr" = "0.8.2"' \
+grep -qxF '"aqua:ogulcancelik/herdr" = "0.9.5"' \
   "$REPO_DIR/packages/ubuntu/herdr/.config/mise/conf.d/50-dotfiles-herdr-ubuntu.toml" ||
   fail 'Ubuntu Herdr selector is not exact'
 [[ ! -e "$REPO_DIR/packages/common/herdr/.config/dotfiles/herdr/config.toml" ]] ||

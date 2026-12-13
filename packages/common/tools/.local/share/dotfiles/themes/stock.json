@@ -1,8 +1,9 @@
 {
   "version": 1,
-  "commit": "c668141e9c42b13c80c9ca4ea108e11708c5e8a5",
-  "tree": "f73a19668f7062e4af1374c19af4e21a53f2c39e",
+  "commit": "1b37ae97a9c2f52ed8ad156182f6b6505175d10e",
+  "tree": "53e9b945afe4dc6371ab1e1969a1c4355764c177",
   "themes": [
+    "anduril-bluechip",
     "catppuccin",
     "catppuccin-latte",
     "ethereal",
@@ -10,6 +11,7 @@
     "flexoki-light",
     "gruvbox",
     "hackerman",
+    "jade-horse",
     "kanagawa",
     "last-horizon",
     "lumon",
@@ -17,11 +19,11 @@
     "matte-black",
     "miasma",
     "nord",
-    "osaka-jade",
     "retro-82",
     "ristretto",
     "rose-pine",
     "solitude",
+    "starship",
     "tokyo-night",
     "vantablack",
     "white"

@@ -193,7 +193,7 @@ for slug in everforest catppuccin tokyo-night; do
   printf '%s\n' "$slug" > "$home/.local/state/omarchy/current/theme.name"
   cp "$theme_dir/$slug/neovim.lua" "$home/.local/state/omarchy/current/theme/neovim.lua"
   expected=everforest
-  [[ "$slug" != catppuccin ]] || expected=catppuccin-nvim
+  [[ "$slug" != catppuccin ]] || expected=catppuccin-mocha
   [[ "$slug" != tokyo-night ]] || expected=tokyonight-night
   result="$(HOME="$home" XDG_STATE_HOME="$home/other-state" NVIM_THEME_MODULE="$module_dir" nvim --headless -u NONE \
     '+lua package.path=vim.env.NVIM_THEME_MODULE.."/?.lua;"..package.path; print(require("config.dotfiles_theme").resolve().colorscheme)' +qa 2>&1)"

@@ -1,6 +1,6 @@
 # Herdr
 
-Herdr `0.8.2` is ready on Omarchy and Ubuntu. Native Windows and Herdr's agent-control skill remain deferred.
+Herdr `0.9.5` is ready on Omarchy and Ubuntu. Native Windows and Herdr's agent-control skill remain deferred.
 
 ## Configuration
 
@@ -8,7 +8,7 @@ On native Omarchy, Herdr is validation-only. Dotfiles requires package-owned `/u
 
 The shared symbols preference uses distinct static glyphs for blocked, working, done, idle, and unknown agent states. Herdr's other option and default, `"dots"`, uses compact colored status marks. Ubuntu deploys `"symbols"`; native validation requires it in the host-owned config.
 
-Ubuntu deploys the accepted v4 config with a mechanically verified policy preamble and reviewed UI preference suffix, an exact `aqua:ogulcancelik/herdr@0.8.2` mise selector, a `~/.local/bin/herdr` launcher, and curated `hdl`, `hds`, `hdlm`, and `hsl` helpers from `ubuntu/herdr`. Helpers diagnose missing Herdr, `jq`, `awk`, Hunk, OpenCode, and the selected editor. The Bash dispatcher sources them only when the Herdr package is present. Its `herdr` function routes through the launcher even when mise activation prepends the backend. The launcher uses the selected mise runtime and, when tools and generated output are present, the [Ubuntu theme config](theming.md#ubuntu-contract). An explicit `HERDR_CONFIG_PATH` takes precedence.
+Ubuntu deploys the accepted v4 config with a mechanically verified policy preamble and reviewed UI preference suffix, an exact `aqua:ogulcancelik/herdr@0.9.5` mise selector, a `~/.local/bin/herdr` launcher, and curated `hdl`, `hds`, `hdlm`, and `hsl` helpers from `ubuntu/herdr`. Helpers diagnose missing Herdr, `jq`, `awk`, Hunk, OpenCode, and the selected editor. The Bash dispatcher sources them only when the Herdr package is present. Its `herdr` function routes through the launcher even when mise activation prepends the backend. The launcher uses the selected mise runtime and, when tools and generated output are present, the [Ubuntu theme config](theming.md#ubuntu-contract). An explicit `HERDR_CONFIG_PATH` takes precedence.
 
 Ubuntu also deploys `~/.config/systemd/user/moshi-hook.service.d/10-herdr-path.conf` so Moshi's generated user service can resolve the mise-managed Herdr shim. Dotfiles does not own Moshi's primary service. Running `systemctl --user daemon-reload` and restarting the service remain manual, outside dotfiles apply/check/remove.
 
@@ -20,6 +20,6 @@ The policy records onboarding as complete and disables version checks because th
 
 ## Installation
 
-Dotfiles does not fetch or install Herdr. On Ubuntu, install the selected runtime explicitly with `mise install aqua:ogulcancelik/herdr@0.8.2`; ordinary apply, check, and remove remain offline. The registry key retains Herdr's former repository owner; validation requires the exact versioned mise installation so stale launchers cannot satisfy the contract by reporting the selected version.
+Dotfiles does not fetch or install Herdr. On Ubuntu, install the selected runtime explicitly with `mise install aqua:ogulcancelik/herdr@0.9.5`; ordinary apply, check, and remove remain offline. The registry key retains Herdr's former repository owner; validation requires the exact versioned mise installation so stale launchers cannot satisfy the contract by reporting the selected version.
 
 On native Omarchy, update Herdr through Omarchy's package management. Ubuntu retains its exact mise selector; update it by reviewing and refreshing the repository pin. `herdr update` is outside both runtime ownership contracts.

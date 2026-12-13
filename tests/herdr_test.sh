@@ -8,7 +8,7 @@ fake_bin="$TEST_ROOT/bin"
 install_fake_stow "$fake_bin"
 
 make_herdr_runtime() {
-  local path="$1" version="${2:-0.8.2}"
+  local path="$1" version="${2:-0.9.5}"
   mkdir -p "${path%/*}"
   cat > "$path" <<SCRIPT
 #!/usr/bin/env bash
@@ -65,11 +65,11 @@ herdr_preferences=$'agent_panel_sort = "priority"\nhost_cursor = "native"\nstatu
 path_dropin_content=$'[Service]\nEnvironment=PATH=%h/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin\n'
 expected_config="$TEST_ROOT/herdr-ubuntu-expected.toml"
 expected_path_dropin="$TEST_ROOT/moshi-herdr-path-expected.conf"
-{ printf '%s' "$herdr_preamble"; cat "$reference"; printf '%s' "$herdr_preferences"; } > "$expected_config"
+{ printf '%s' "$herdr_preamble"; sed '/^\[update\]$/,$d' "$reference"; printf '%s' "$herdr_preferences"; } > "$expected_config"
 printf '%s' "$path_dropin_content" > "$expected_path_dropin"
 cmp -s "$expected_config" "$ubuntu_config" || fail 'Ubuntu config is not the exact policy derivation'
 cmp -s "$expected_path_dropin" "$path_dropin" || fail 'Moshi PATH drop-in bytes are not exact'
-grep -qxF '"aqua:ogulcancelik/herdr" = "0.8.2"' "$selector" || fail 'Herdr selector is not exact'
+grep -qxF '"aqua:ogulcancelik/herdr" = "0.9.5"' "$selector" || fail 'Herdr selector is not exact'
 bash -n "$helper" || fail 'Herdr helpers have invalid Bash syntax'
 for function_name in hdl hds hdlm hsl; do
   grep -q "^${function_name}()" "$helper" || fail "missing Herdr helper: $function_name"
@@ -85,12 +85,12 @@ for mutation in missing altered duplicated reordered extra missing-preferences a
   malformed="$fixture/packages/ubuntu/herdr/.config/herdr/config.toml"
   case "$mutation" in
     missing) cp "$reference" "$malformed" ;;
-    altered) { printf '%s' "${herdr_preamble/version_check = false/version_check = true}"; cat "$reference"; } > "$malformed" ;;
-    duplicated) { printf '%s%s' "$herdr_preamble" "$herdr_preamble"; cat "$reference"; } > "$malformed" ;;
-    reordered) { printf 'onboarding = false\n\n[update]\nmanifest_check = true\nversion_check = false\n\n'; cat "$reference"; } > "$malformed" ;;
-    extra) { printf '%s' "$herdr_preamble"; printf '# extra policy bytes\n'; cat "$reference"; } > "$malformed" ;;
-    missing-preferences) { printf '%s' "$herdr_preamble"; cat "$reference"; } > "$malformed" ;;
-    altered-preferences) { printf '%s' "$herdr_preamble"; cat "$reference"; printf 'agent_panel_sort = "name"\n'; } > "$malformed" ;;
+    altered) { printf '%s' "${herdr_preamble/version_check = false/version_check = true}"; sed '/^\[update\]$/,$d' "$reference"; } > "$malformed" ;;
+    duplicated) { printf '%s%s' "$herdr_preamble" "$herdr_preamble"; sed '/^\[update\]$/,$d' "$reference"; } > "$malformed" ;;
+    reordered) { printf 'onboarding = false\n\n[update]\nmanifest_check = true\nversion_check = false\n\n'; sed '/^\[update\]$/,$d' "$reference"; } > "$malformed" ;;
+    extra) { printf '%s' "$herdr_preamble"; printf '# extra policy bytes\n'; sed '/^\[update\]$/,$d' "$reference"; } > "$malformed" ;;
+    missing-preferences) { printf '%s' "$herdr_preamble"; sed '/^\[update\]$/,$d' "$reference"; } > "$malformed" ;;
+    altered-preferences) { printf '%s' "$herdr_preamble"; sed '/^\[update\]$/,$d' "$reference"; printf 'agent_panel_sort = "name"\n'; } > "$malformed" ;;
   esac
   case "$mutation" in
     missing-preferences|altered-preferences) ;;
@@ -130,7 +130,7 @@ pass
 # without invoking Stow or creating either deployment-state generation.
 native_host="$(make_system_fixture native-herdr)"
 make_herdr_runtime "$native_host/usr/bin/herdr"
-record_pacman_ownership "$native_host" 'herdr 0.8.2-1' /usr/bin/herdr
+record_pacman_ownership "$native_host" 'herdr 0.9.5-1' /usr/bin/herdr
 native_home="$(new_home native)"
 mkdir -p "$native_home/.config/herdr"
 printf '[ui]\nstatus_indicators = "symbols"\nlocal_setting = "accepted"\n' > "$native_home/.config/herdr/config.toml"
@@ -207,7 +207,7 @@ status=$?
 set -e
 ((status != 0)) || fail 'native PATH shadow was accepted'
 assert_contains "$output" 'package-owned /usr/bin/herdr'
-printf '/usr/bin/herdr\tother 0.8.2-1\n' > "$native_host/var/lib/dotfiles-test/pacman-owners.tsv"
+printf '/usr/bin/herdr\tother 0.9.5-1\n' > "$native_host/var/lib/dotfiles-test/pacman-owners.tsv"
 set +e
 output="$(run_herdr_area "$native_home" "$native_host" omarchy check "$native_host/usr/bin" 2>&1)"
 status=$?
@@ -260,7 +260,7 @@ pass
 # Ubuntu deploys only exact Stow links, creates no state, validates syntax with
 # the selected runtime, and leaves application-owned siblings untouched.
 ubuntu_home="$(new_home ubuntu)"
-ubuntu_runtime="$ubuntu_home/.local/share/mise/installs/aqua-ogulcancelik-herdr/0.8.2"
+ubuntu_runtime="$ubuntu_home/.local/share/mise/installs/aqua-ogulcancelik-herdr/0.9.5"
 make_herdr_runtime "$ubuntu_runtime/herdr"
 mkdir -p "$ubuntu_home/.config/herdr" "$ubuntu_home/.config/systemd/user" "$ubuntu_home/.local/share/herdr"
 printf 'session\n' > "$ubuntu_home/.config/herdr/session.json"
@@ -306,7 +306,7 @@ pass
 
 # A pre-existing Moshi PATH drop-in refuses deployment without touching it.
 collision_home="$(new_home dropin-collision)"
-collision_runtime="$collision_home/.local/share/mise/installs/aqua-ogulcancelik-herdr/0.8.2"
+collision_runtime="$collision_home/.local/share/mise/installs/aqua-ogulcancelik-herdr/0.9.5"
 make_herdr_runtime "$collision_runtime/herdr"
 mkdir -p "$collision_home/.config/systemd/user/moshi-hook.service.d"
 printf 'host-owned\n' > "$collision_home/.config/systemd/user/moshi-hook.service.d/10-herdr-path.conf"
@@ -330,7 +330,7 @@ output="$(run_herdr_area "$stale_home" '' ubuntu check "$stale_runtime" 2>&1)"
 status=$?
 set -e
 ((status != 0)) || fail 'stale Herdr runtime path was accepted'
-assert_contains "$output" "aqua-ogulcancelik-herdr/0.8.2/herdr"
+assert_contains "$output" "aqua-ogulcancelik-herdr/0.9.5/herdr"
 pass
 
 # Modified destinations and legacy v1 ownership refuse without mutation.

@@ -93,7 +93,7 @@ OPENCODE_COLORS = {
     "syntaxPunctuation": "foreground",
 }
 
-# All CustomThemeColors fields in Herdr v0.8.2 src/config/theme.rs.
+# Reviewed Herdr custom palette fields.
 HERDR_COLORS = {
     "accent": "accent", "panel_bg": "background", "sidebar_bg": "dark_background",
     "active_row_bg": "lighter_background", "selection_bg": "selection",
@@ -126,6 +126,8 @@ def outputs(repo, colors, slug):
         raise ValueError("Herdr baseline no longer matches the reviewed theme derivation")
     starship = (repo / "packages/upstream/starship/.config/starship.toml").read_text()
     starship = starship.replace("cyan", colors["accent"])
+    starship = starship.replace("$directory", "${env_var.DOTFILES_WORK}$directory", 1)
+    starship += '\n[env_var.DOTFILES_WORK]\nformat = "[$env_value](bold yellow) "\n'
     # Explicitly color the directory too; its implicit Starship default was ANSI cyan.
     starship = starship.replace("[directory]\n", f'[directory]\nstyle = "bold {colors["accent"]}"\n')
     tomllib.loads(starship)
@@ -212,7 +214,7 @@ def run_locked(command, args, data, themes, config, state):
                 generation = Path(tempfile.mkdtemp(prefix="generation-", dir=root))
                 for name, content in expected.items():
                     atomic(generation / name, content)
-                runtime = Path.home() / ".local/share/mise/installs/aqua-ogulcancelik-herdr/0.8.2/herdr"
+                runtime = Path.home() / ".local/share/mise/installs/aqua-ogulcancelik-herdr/0.9.5/herdr"
                 if runtime.is_file() and (Path.home() / ".config/herdr/config.toml").is_file():
                     with tempfile.TemporaryDirectory(prefix="validate-", dir=root) as temporary_home:
                         env = dict(os.environ, HOME=temporary_home, HERDR_CONFIG_PATH=str(generation / "herdr.toml"),

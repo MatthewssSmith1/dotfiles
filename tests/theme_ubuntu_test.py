@@ -103,7 +103,7 @@ class UbuntuThemes(unittest.TestCase):
         self.assertEqual(self.current.readlink(), previous)
         link.unlink()
         self.install(self.home / '.config/herdr/config.toml', '')
-        self.install(self.home / '.local/share/mise/installs/aqua-ogulcancelik-herdr/0.8.2/herdr',
+        self.install(self.home / '.local/share/mise/installs/aqua-ogulcancelik-herdr/0.9.5/herdr',
                      '#!/bin/sh\nexit 7\n')
         self.run_theme('set', 'catppuccin', code=2)
         self.assertEqual(self.current.readlink(), previous)
@@ -143,7 +143,7 @@ class UbuntuThemes(unittest.TestCase):
         self.install(self.home / '.local/share/dotfiles/bin/opencode-launch', '#!/bin/sh\nexit 0\n')
         self.install(self.home / '.local/bin/dotfiles-theme', '#!/bin/sh\nexit 0\n')
         self.install(self.home / '.config/herdr/config.toml', '')
-        self.install(self.home / '.local/share/mise/installs/aqua-ogulcancelik-herdr/0.8.2/herdr',
+        self.install(self.home / '.local/share/mise/installs/aqua-ogulcancelik-herdr/0.9.5/herdr',
                      '#!/bin/sh\nprintf "%s\\n" "$HERDR_CONFIG_PATH" "$@"\n')
         self.run_theme('sync')
         link = self.config / 'opencode/themes/dotfiles-host.json'

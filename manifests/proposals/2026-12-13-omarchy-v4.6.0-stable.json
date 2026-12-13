@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "pins": [
+    {
+      "id": "omarchy",
+      "repository": "https://github.com/basecamp/omarchy",
+      "version": "v4.6.0",
+      "commit": "1b37ae97a9c2f52ed8ad156182f6b6505175d10e"
+    },
+    {
+      "id": "lazyvim-starter",
+      "repository": "https://github.com/LazyVim/starter",
+      "version": "803bc181d7c0d6d5eeba9274d9be49b287294d99",
+      "commit": "803bc181d7c0d6d5eeba9274d9be49b287294d99",
+      "package_identity": "omarchy-nvim 2026.9.21-8"
+    },
+    {
+      "id": "omarchy-pkgs",
+      "repository": "https://github.com/omacom-io/omarchy-pkgs",
+      "version": "2026.9.21-8",
+      "commit": "ce86c3a4d02c21b2e7d95ab9fff166ba660eac0b",
+      "package_identity": "omarchy-nvim 2026.9.21-8"
+    }
+  ]
+}

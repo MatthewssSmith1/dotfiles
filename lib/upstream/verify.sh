@@ -39,23 +39,27 @@ readonly OMARCHY_BASH_DEPLOYABLE_FILES=(
 readonly STARTER_ID_PREFIX='lazyvim-starter'
 readonly OVERLAY_ID_PREFIX='omarchy-nvim-overlay'
 readonly OVERLAY_PREFIX='pkgbuilds/omarchy-nvim'
-readonly OVERLAY_SUBTREES=('lua' 'plugin')
-readonly OVERLAY_FILES=('lazyvim.json')
+# PKGBUILD installs flat source files at these config-relative destinations.
+readonly OVERLAY_FILES=(
+  lua/config/{options,remote_clipboard}.lua
+  lua/plugins/{all-themes,disable-news-alert,lualine-transparent,omarchy-theme-hotreload,snacks-animated-scrolling-off}.lua
+  plugin/after/transparency.lua lazyvim.json
+)
 readonly NVIM_SNAPSHOT_PREFIX='packages/upstream/nvim/.config/nvim'
 readonly NVIM_DESTINATION_PREFIX='.config/nvim'
 readonly NVIM_INIT_POLICY_BLOB='b5ed50d32843ce277c75b3f8df8c0d151d83d049'
 readonly NVIM_LAZY_POLICY_BLOB='2917c5139e4b4479c0f9156ddac803a6242864ec'
 readonly LAZY_LOCK_ID='omarchy-nvim-lazy-lock'
-readonly LAZY_LOCK_RELEASE='omarchy-nvim 2026.8.13-1'
+readonly LAZY_LOCK_RELEASE='omarchy-nvim 2026.9.21-8'
 readonly LAZY_LOCK_SNAPSHOT='packages/upstream/nvim/.config/nvim/lazy-lock.json'
 readonly LAZY_LOCK_DESTINATION='.config/nvim/lazy-lock.json'
-readonly LAZY_LOCK_SHA256='f8693f2607088055adef508221e288b378a8df97411e0d726cbdb672d963a8ca'
-readonly NVIM_EVIDENCE_DIR='docs/artifacts/omarchy-nvim-2026.8.13-1'
-readonly STABLE_DB_SHA256='343e0ad01825e9ef25b5def4dc5d0e10deb4ac50ffa38d28ad94f31eea23914d'
-readonly PACKAGE_SHA256='ff7cca4d58198ef6ea0c16ff93bd0369b307a40fae4ed300f6a2a75bb444fe1f'
-readonly SIGNATURE_SHA256='f369681f596df6107fc44d6c36cbfcb5228443ff4d001ef8d008320b8d8ea430'
+readonly LAZY_LOCK_SHA256='3f1dafcd15129e01273dae249cc370888b528e2e6743fb5ce041e14a5f3de767'
+readonly NVIM_EVIDENCE_DIR='docs/artifacts/omarchy-nvim-2026.9.21-8'
+readonly STABLE_DB_SHA256='b0cc0874e89a0b7d8927d5f51996c41e1f3335a4065dfcfd363c86d82f5956ff'
+readonly PACKAGE_SHA256='cc4597763552d9e4d98e36ecf918c1bb50e07695cb8f2938fe560a12cf7cb7f9'
+readonly SIGNATURE_SHA256='3643531ccaaf5733347f8f32ff95e1b264b4e394ae72f52700a5aeaabb5944d4'
 readonly SIGNING_KEY_SHA256='15d6aac44df688165b2ea35fe0b23af239bbc66a6909c10a5c219e8d94b707de'
-readonly STARTER_ARCHIVE_SHA256='d865d50211358358d3c3c1e356773c1e3de1e8964215d85eb1b4c77521e17488'
+readonly STARTER_ARCHIVE_SHA256='b580d0bdb1654342dcf9f24fa1d4584bb91046a06dc1b6c866cbd06719b9dc7a'
 
 is_safe_relative_path() {
   local path="$1"
@@ -179,7 +183,7 @@ PY
     ' "$manifest" >/dev/null || die "missing pinned theme input: $slug"
   done
   jq -e '
-    .supported.catppuccin.neovim == {plugin:"catppuccin/nvim", name:"catppuccin", colorscheme:"catppuccin-nvim"} and
+    .supported.catppuccin.neovim == {plugin:"catppuccin/nvim", name:"catppuccin", colorscheme:"catppuccin-mocha"} and
     .supported.everforest.neovim == {plugin:"neanias/everforest-nvim", name:"everforest-nvim", colorscheme:"everforest", background:"soft"} and
     .supported["tokyo-night"].neovim == {plugin:"folke/tokyonight.nvim", name:"tokyonight.nvim", colorscheme:"tokyonight-night"}
   ' "$catalog/catalog.json" >/dev/null || die 'Neovim mappings differ from reviewed pinned theme specs'
@@ -198,9 +202,9 @@ verify_nvim_artifact_evidence() {
   done
   grep -Fx "$STABLE_DB_SHA256  omarchy.db" "$evidence/SHA256SUMS" >/dev/null || \
     die 'stable repository database checksum evidence drifted'
-  grep -Fx "$PACKAGE_SHA256  omarchy-nvim-2026.8.13-1-any.pkg.tar.zst" \
+  grep -Fx "$PACKAGE_SHA256  omarchy-nvim-2026.9.21-8-x86_64.pkg.tar.zst" \
     "$evidence/SHA256SUMS" >/dev/null || die 'stable package checksum evidence drifted'
-  grep -Fx "$SIGNATURE_SHA256  omarchy-nvim-2026.8.13-1-any.pkg.tar.zst.sig" \
+  grep -Fx "$SIGNATURE_SHA256  omarchy-nvim-2026.9.21-8-x86_64.pkg.tar.zst.sig" \
     "$evidence/SHA256SUMS" >/dev/null || die 'stable package signature checksum evidence drifted'
   grep -Fx "$STARTER_ARCHIVE_SHA256  lazyvim-starter-803bc181d7c0d6d5eeba9274d9be49b287294d99.tar.gz" \
     "$evidence/SHA256SUMS" >/dev/null || die 'LazyVim starter archive checksum evidence drifted'
@@ -209,9 +213,9 @@ verify_nvim_artifact_evidence() {
     die 'preserved detached signature bytes drifted'
   [[ "$(sha256_file "$evidence/omarchy-signing-key.asc")" == "$SIGNING_KEY_SHA256" ]] || \
     die 'preserved Omarchy signing key drifted'
-  grep -Fx 'pkgver = 2026.8.13-1' "$evidence/.PKGINFO" >/dev/null || \
+  grep -Fx 'pkgver = 2026.9.21-8' "$evidence/.PKGINFO" >/dev/null || \
     die 'preserved package identity drifted'
-  grep -Fx 'pkgbuild_sha256sum = c91107a63b402fd58c1a614fe67e2d9c8f9fe5da2638233b3eccbbd126c4b106' \
+  grep -Fx 'pkgbuild_sha256sum = 77ef252a283eb5ae8ad54310dd2d4e5b1e6f808bdcc8a20e63e2c04851250e28' \
     "$evidence/.BUILDINFO" >/dev/null || die 'preserved PKGBUILD identity drifted'
 
   cmp -s "$evidence/config.sha256" <(
