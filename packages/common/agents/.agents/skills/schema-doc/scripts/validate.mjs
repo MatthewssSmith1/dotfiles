@@ -126,7 +126,7 @@ export function assertValid(schemaName, data, label = schemaName) {
 if (isMain(import.meta.url)) {
 	const [, , schemaName, jsonPath] = process.argv
 	if (!schemaName || !jsonPath) {
-		console.error("Usage: node validate.mjs <schema|editorial|diff|lifecycles> <file.json>")
+		console.error("Usage: node validate.mjs <schema|editorial|diff|proposals|lifecycles> <file.json>")
 		process.exit(2)
 	}
 	const data = JSON.parse(readFileSync(jsonPath, "utf8"))

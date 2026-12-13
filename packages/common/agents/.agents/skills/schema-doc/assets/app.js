@@ -37,9 +37,18 @@
 	const jump = (id) => {
 		const el = document.getElementById(id)
 		if (!el) return
-		// If hidden under Changed-only diff view, switch to All so the target is visible
+		// If hidden under source filter or Changed-only view, relax filters so the target is visible
+		if (root.dataset.diffView === "changed" && el.offsetParent === null && activeSource !== "all") {
+			setActiveSource("all")
+		}
 		if (root.dataset.diffView === "changed" && el.offsetParent === null) {
 			setDiffView("all")
+		}
+		if (el.classList.contains("prop-item")) {
+			const cardDet = el.closest(".prop-card-details")
+			if (cardDet) cardDet.open = true
+			const det = $(".prop-details", el)
+			if (det) det.open = true
 		}
 		history.pushState(null, "", `#${id}`)
 		el.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" })
@@ -72,19 +81,73 @@
 		$$(".lc").forEach((s) => spy.observe(s))
 	}
 
-	// Diff view toggle (Changed | All)
+	// Diff view toggle (Changed | All) + multi-source filter
 	const diffSeg = $("#diff-seg")
+	const sourceSeg = $("#source-seg")
+	const cardFilterBtns = $$(".card-filter-btn")
+	const sourceTagged = $$("[data-change-sources]")
+	const hasSource = (el, src) => (el.dataset.changeSources || "").split(" ").includes(src)
+	const hasOwnSource = (el, src) => (el.dataset.ownSources || "").split(" ").includes(src)
+	let activeSource = "all"
+
 	const openChangedChapters = () => {
 		if (root.dataset.diffView !== "changed") return
-		const changedChs = $$('#outline details.out-ch[data-has-changes="true"]')
+		const changedChs = $$('#outline details.out-ch[data-has-changes="true"]').filter(
+			(d) => activeSource === "all" || hasSource(d, activeSource)
+		)
 		if (changedChs.length > 0 && changedChs.length <= 3) {
 			for (const d of changedChs) d.open = true
 		}
+	}
+	const applySourceFilter = () => {
+		root.dataset.activeSource = activeSource
+		if (sourceSeg) {
+			$$("button", sourceSeg).forEach((b) =>
+				b.setAttribute("aria-checked", String(b.dataset.sourceFilter === activeSource))
+			)
+		}
+		for (const btn of cardFilterBtns) {
+			const on = btn.dataset.cardFilter === activeSource
+			btn.setAttribute("aria-pressed", String(on))
+			btn.textContent = on ? "Focused" : "Focus"
+			btn.closest(".diff-summary")?.classList.toggle("is-focused", on)
+		}
+		for (const el of sourceTagged) {
+			if (activeSource === "all") {
+				el.removeAttribute("data-source-hidden")
+				el.removeAttribute("data-source-ancestor-only")
+			} else {
+				const match = hasSource(el, activeSource)
+				if (match) el.removeAttribute("data-source-hidden")
+				else el.setAttribute("data-source-hidden", "true")
+				if (el.tagName === "ARTICLE") {
+					if (match && !hasOwnSource(el, activeSource)) el.setAttribute("data-source-ancestor-only", "true")
+					else el.removeAttribute("data-source-ancestor-only")
+				}
+			}
+		}
+		openChangedChapters()
+		applyFacetFilter()
+	}
+	const setActiveSource = (src) => {
+		activeSource = src
+		if (src !== "all" && root.dataset.diffView !== "changed") {
+			root.dataset.diffView = "changed"
+			if (diffSeg) {
+				$$("button", diffSeg).forEach((b) => b.setAttribute("aria-checked", String(b.dataset.diffToggle === "changed")))
+			}
+		}
+		applySourceFilter()
 	}
 	const setDiffView = (view) => {
 		root.dataset.diffView = view
 		if (diffSeg) {
 			$$("button", diffSeg).forEach((b) => b.setAttribute("aria-checked", String(b.dataset.diffToggle === view)))
+		}
+		if (view === "all" && activeSource !== "all") {
+			activeSource = "all"
+			applySourceFilter()
+			return
 		}
 		openChangedChapters()
 		applyFacetFilter()
@@ -93,6 +156,17 @@
 		$$("button", diffSeg).forEach((b) =>
 			b.addEventListener("click", () => setDiffView(b.dataset.diffToggle))
 		)
+	}
+	if (sourceSeg) {
+		$$("button", sourceSeg).forEach((b) =>
+			b.addEventListener("click", () => setActiveSource(b.dataset.sourceFilter))
+		)
+	}
+	for (const btn of cardFilterBtns) {
+		btn.addEventListener("click", () => {
+			const src = btn.dataset.cardFilter
+			setActiveSource(activeSource === src ? "all" : src)
+		})
 	}
 
 	// Facet filter (optional)
@@ -104,16 +178,21 @@
 	const facetSeg = $("#facet-seg")
 	let facetFilter = "all"
 
+	const isTableActiveInChanged = (t) => {
+		if (!t.dataset.diff || t.dataset.diff === "unchanged") return false
+		return activeSource === "all" || hasOwnSource(t, activeSource)
+	}
+
 	const updateLiveCount = () => {
 		if (!countEl) return
 		const diffView = root.dataset.diffView
 		const parts = []
 		if (diffView === "changed") {
-			const changed = tables.filter((t) => t.dataset.diff && t.dataset.diff !== "unchanged").length
+			const changed = tables.filter(isTableActiveInChanged).length
 			parts.push(`${changed} changed of ${tables.length} tables`)
 		}
 		if (facetFilter !== "all") {
-			const visible = tables.filter((t) => (diffView !== "changed" || t.dataset.diff !== "unchanged") && t.dataset.facet === facetFilter).length
+			const visible = tables.filter((t) => (diffView !== "changed" || isTableActiveInChanged(t)) && t.dataset.facet === facetFilter).length
 			parts.push(`${visible} ${facetFilter}`)
 		}
 		countEl.textContent = parts.join(" · ")
@@ -121,7 +200,9 @@
 
 	const applyFacetFilter = () => {
 		const onlyChanged = root.dataset.diffView === "changed"
-		const linkMatches = (a) => a.dataset.facet === facetFilter && (!onlyChanged || a.dataset.diff !== "unchanged")
+		const linkMatches = (a) =>
+			a.dataset.facet === facetFilter &&
+			(!onlyChanged || (a.dataset.diff !== "unchanged" && (activeSource === "all" || hasSource(a, activeSource))))
 		for (const t of tables) {
 			const on = facetFilter === "all" || t.dataset.facet === facetFilter
 			t.classList.toggle("dim", !on)
@@ -505,7 +586,7 @@
 	const formatCommentsMarkdown = () => {
 		const entries = Object.values(comments)
 		if (!entries.length) return ""
-		const rank = { general: 0, chapter: 1, table: 2, column: 3, constraint: 4, enum: 5, lifecycle: 6, step: 7 }
+		const rank = { general: 0, proposal: 1, chapter: 2, table: 3, column: 4, constraint: 5, enum: 6, lifecycle: 7, step: 8 }
 		entries.sort((a, b) => (rank[a.kind] ?? 9) - (rank[b.kind] ?? 9) || a.label.localeCompare(b.label))
 		const lines = [`## Review comments — ${docTitle}`, ""]
 		for (const c of entries) {

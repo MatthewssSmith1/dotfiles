@@ -36,6 +36,15 @@ In change mode (`diff.json` present):
 - Pass `diff.mjs --summary "..."` for a concise 1–2 sentence overview of *why* the change exists (stored as `diff.summary` in `diff.json`).
 - Add `changeNote` on changed tables and `columnChangeNotes` on modified/added columns in `editorial.json` when the motivation or migration subtlety is non-obvious. Keep unchanged tables untouched.
 
+## Proposals (optional)
+
+Use `proposals.json` (`schemas/proposals.schema.json`, passable multiple times via `--proposals`) to render pre-SQL audits, council reviews, or design proposals as separate cards above the overview diagram alongside any structural diff.
+
+- **`sources`**: one entry per review stream or severity tier (`id`, `title`, optional `shortLabel` for sidebar filter chips, `source`, `severity`: `critical | major | minor | info`, `summary`, `items`). Source IDs must be unique and cannot be `diff`.
+- **`items`**: concrete, reviewable recommendations (`id`, `title`, `kind`: `rename | remove | add | modify | merge | split`, optional `migration`: `light | moderate | heavy`, `consensus`, `tables`, `newTables`, `enums`, `evidence`, `proposal`, `whyNow`, `alternatives`).
+- Every entry in `tables` and `enums` must exist in `schema.json` (or `diff.json` if removed); `verify.mjs` fails on stale or unknown IDs. Put proposed not-yet-existing table names in `newTables`.
+- Reference live tables in prose as backticked `schema.table` so the renderer auto-links them. Keep `title` to one actionable line (~12 words) and `proposal` concrete enough to approve or reject via inline comments.
+
 ## Lifecycles (optional)
 
 Only create `lifecycles.json` when tracing multi-table read/write flows adds real clarity:

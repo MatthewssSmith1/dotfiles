@@ -102,7 +102,7 @@ function commentBtn(targetId, label) {
 	return `<button type="button" class="cmt-btn" data-comment-trigger="${esc(targetId)}" aria-label="Comment on ${esc(label)}" title="Add or edit comment">${ICON_PLUS}</button>`
 }
 
-function renderChapterDiagram(chapter, tableMap, notes, diffTableMap, hasFacets, facetHues) {
+function renderChapterDiagram(chapter, tableMap, notes, diffTableMap, tableSourcesMap, hasChanges, hasFacets, facetHues) {
 	const ROW = 22
 	const HEAD = 30
 	const PAD = 10
@@ -294,7 +294,10 @@ function renderChapterDiagram(chapter, tableMap, notes, diffTableMap, hasFacets,
 			if (!table) return
 			const cy = card.y + HEAD + i * ROW + ROW / 2
 			const tx = card.x + PAD + 4 + r.depth * INDENT
-			const diffStatus = diffTableMap ? (diffTableMap.get(r.table)?.status ?? "unchanged") : ""
+			const tDiff = diffTableMap?.get(r.table)
+			const tSrcs = tableSourcesMap?.get(r.table)
+			const diffStatus = hasChanges ? (tDiff?.status ?? (tSrcs?.size ? "proposed" : "unchanged")) : ""
+			const srcAttr = hasChanges ? ` data-change-sources="${esc([...(tSrcs ?? [])].join(" "))}"` : ""
 			const facet = table.facet ?? ""
 			const hue = facet ? facetHues.get(facet) : undefined
 			const title = `${r.table}${facet ? ` (${facet})` : ""}${diffStatus && diffStatus !== "unchanged" ? ` · ${diffStatus}` : ""}`
@@ -303,7 +306,7 @@ function renderChapterDiagram(chapter, tableMap, notes, diffTableMap, hasFacets,
 					? `<circle class="dot" style="--facet-hue:${hue ?? 220}" cx="${tx + 3}" cy="${cy}" r="3"/>`
 					: ""
 			parts.push(
-				`<a href="#${esc(r.table)}" class="node" data-table="${esc(r.table)}"${facet ? ` data-facet="${esc(facet)}"` : ""}${diffStatus ? ` data-diff="${diffStatus}"` : ""}><title>${esc(title)}</title>` +
+				`<a href="#${esc(r.table)}" class="node" data-table="${esc(r.table)}"${facet ? ` data-facet="${esc(facet)}"` : ""}${diffStatus ? ` data-diff="${diffStatus}"` : ""}${srcAttr}><title>${esc(title)}</title>` +
 					`<rect class="node-hit" x="${card.x + 3}" y="${cy - ROW / 2 + 1}" width="${card.w - 6}" height="${ROW - 2}" rx="4"/>` +
 					`${dotSvg}<text class="node-label" x="${tx + (hasFacets ? 11 : 2)}" y="${cy + 4}">${esc(shortName(r.table))}</text></a>`
 			)
@@ -410,18 +413,28 @@ function fkLinksHtml(table, col, tableMap, fkDiffByCol) {
 	return out
 }
 
-function nodeHasChanges(node, diffTableMap) {
-	if (!diffTableMap) return false
-	if (diffTableMap.has(node.table)) return true
-	return (node.children ?? []).some((c) => nodeHasChanges(c, diffTableMap))
+function nodeSourceIds(node, tableSourcesMap, out = new Set()) {
+	if (!tableSourcesMap) return out
+	for (const s of tableSourcesMap.get(node.table) ?? []) out.add(s)
+	for (const c of node.children ?? []) nodeSourceIds(c, tableSourcesMap, out)
+	return out
 }
 
+function nodeHasChanges(node, tableSourcesMap) {
+	return nodeSourceIds(node, tableSourcesMap).size > 0
+}
+
+const SEV_RANK = { critical: 0, major: 1, minor: 2, info: 3 }
+
 function renderTableBlock(ctx, node, parent) {
-	const { tableMap, allTables, notes, enums, diffTableMap, facetLabels, facetHues } = ctx
+	const { tableMap, allTables, notes, enums, diffTableMap, tableSourcesMap, tableProposalsMap, hasChanges, facetLabels, facetHues } = ctx
 	const table = tableMap.get(node.table)
 	if (!table) throw new Error(`Unknown table in chapter outline: ${node.table}`)
 	const tDiff = diffTableMap?.get(table.id)
-	const diffStatus = diffTableMap ? (tDiff?.status ?? "unchanged") : ""
+	const ownSources = tableSourcesMap?.get(table.id) ?? new Set()
+	const allSources = nodeSourceIds(node, tableSourcesMap)
+	const tProposals = tableProposalsMap?.get(table.id) ?? []
+	const diffStatus = hasChanges ? (tDiff?.status ?? (tProposals.length ? "proposed" : "unchanged")) : ""
 	const isRemoved = diffStatus === "removed"
 	const note = notes[table.id]
 	if (!note && !isRemoved) throw new Error(`${table.id} has no editorial note`)
@@ -481,24 +494,42 @@ function renderTableBlock(ctx, node, parent) {
 	}
 
 	const children = (node.children ?? []).map((child) => renderTableBlock(ctx, child, table))
-	const hasChangedDescendant = (node.children ?? []).some((c) => nodeHasChanges(c, diffTableMap))
+	const hasChangedDescendant = (node.children ?? []).some((c) => nodeHasChanges(c, tableSourcesMap))
 	const facet = table.facet ?? ""
 	const facetHtml = facet
 		? `<span class="cls" style="--facet-hue:${facetHues.get(facet) ?? 220}">${esc(facetLabels.get(facet) ?? facet)}</span>`
 		: ""
 	const diffBadge =
-		diffStatus && diffStatus !== "unchanged"
-			? `<span class="b-diff b-diff-${diffStatus}">${diffStatus === "renamed" ? `renamed from ${esc(tDiff.previousId ?? "")}` : diffStatus}</span>`
+		tDiff && tDiff.status !== "unchanged"
+			? `<span class="b-diff b-diff-${tDiff.status}">${tDiff.status === "renamed" ? `renamed from ${esc(tDiff.previousId ?? "")}` : tDiff.status}</span>`
 			: ""
+	const topProposalSev = tProposals.length
+		? [...tProposals].sort((a, b) => (SEV_RANK[a.source.severity ?? "info"] ?? 9) - (SEV_RANK[b.source.severity ?? "info"] ?? 9))[0].source.severity ?? "info"
+		: ""
+	const propBadge = tProposals.length
+		? `<span class="b-prop b-prop-${esc(topProposalSev)}">${tProposals.length} proposal${tProposals.length === 1 ? "" : "s"}</span>`
+		: ""
+	const propCalloutsHtml = tProposals.length
+		? `<ul class="prop-callouts">${tProposals
+				.map(
+					({ source, item }) =>
+						`<li data-severity="${esc(source.severity ?? "info")}" data-source-id="${esc(source.id)}"><a class="prop-ref" href="#prop-${esc(item.id)}">${esc(item.id)}</a><span class="prop-kind prop-kind-${esc(item.kind)}">${esc(item.kind)}</span><span class="prop-callout-text">${md(item.title)}</span>${item.migration ? `<span class="prop-mig prop-mig-${esc(item.migration)}">${esc(item.migration)}</span>` : ""}</li>`
+				)
+				.join("")}</ul>`
+		: ""
 	const tableMeta = [facet, diffStatus && diffStatus !== "unchanged" ? diffStatus : ""].filter(Boolean).join(" · ")
 	const summaryText = note?.summary ?? (isRemoved ? "Removed in this change." : "")
+	const changeAttrs = hasChanges
+		? ` data-diff="${diffStatus}" data-has-changed-descendant="${hasChangedDescendant}" data-change-sources="${esc([...allSources].join(" "))}" data-own-sources="${esc([...ownSources].join(" "))}"${topProposalSev ? ` data-proposal-sev="${esc(topProposalSev)}"` : ""}`
+		: ""
 
-	return `<article class="tbl${parent ? " sidecar" : ""}" id="${esc(table.id)}"${facet ? ` data-facet="${esc(facet)}"` : ""}${diffStatus ? ` data-diff="${diffStatus}" data-has-changed-descendant="${hasChangedDescendant}"` : ""} data-comment-target="${esc(table.id)}" data-comment-kind="table" data-comment-label="${esc(table.id)}" data-comment-meta="${esc(tableMeta)}">
+	return `<article class="tbl${parent ? " sidecar" : ""}" id="${esc(table.id)}"${facet ? ` data-facet="${esc(facet)}"` : ""}${changeAttrs} data-comment-target="${esc(table.id)}" data-comment-kind="table" data-comment-label="${esc(table.id)}" data-comment-meta="${esc(tableMeta)}">
 <div class="tbl-body">
 <header class="tbl-head">
-<div class="tbl-title"><h4><code>${esc(table.schema)}.<b>${esc(table.name)}</b></code></h4>${facetHtml}${parent ? `<span class="rel-label">${esc(inferRelationLabel(table, parent, node.relationLabel))}</span>` : ""}${diffBadge}<span class="tbl-actions">${commentBtn(table.id, table.id)}<a class="anchor" href="#${esc(table.id)}" aria-label="Link to ${esc(table.id)}">#</a></span></div>
+<div class="tbl-title"><h4><code>${esc(table.schema)}.<b>${esc(table.name)}</b></code></h4>${facetHtml}${parent ? `<span class="rel-label">${esc(inferRelationLabel(table, parent, node.relationLabel))}</span>` : ""}${diffBadge}${propBadge}<span class="tbl-actions">${commentBtn(table.id, table.id)}<a class="anchor" href="#${esc(table.id)}" aria-label="Link to ${esc(table.id)}">#</a></span></div>
 <p class="summary">${md(summaryText)}</p>
 ${note?.changeNote ? `<p class="change-note">${md(note.changeNote)}</p>` : ""}
+${propCalloutsHtml}
 ${inbound.length ? `<details class="backrefs"><summary>Referenced by (${inbound.length})</summary><div class="chips">${inbound.map((id) => `<a class="chip" href="#${esc(id)}">${esc(id)}</a>`).join("")}</div></details>` : ""}
 </header>
 <div class="cmt-slot"></div>
@@ -514,15 +545,17 @@ ${children.length ? `<div class="sidecars">${children.join("\n")}</div>` : ""}
 }
 
 function renderOutlineNodes(ctx, nodes, depth = 0) {
-	const { tableMap, diffTableMap, hasFacets, facetHues } = ctx
-	const diffChar = { added: "+", modified: "~", renamed: "↻", removed: "−" }
+	const { tableMap, diffTableMap, tableSourcesMap, hasChanges, hasFacets, facetHues } = ctx
+	const diffChar = { added: "+", modified: "~", renamed: "↻", removed: "−", proposed: "•" }
 	return nodes
 		.map((node) => {
 			const t = tableMap.get(node.table)
 			if (!t) return ""
 			const tDiff = diffTableMap?.get(t.id)
-			const diffStatus = diffTableMap ? (tDiff?.status ?? "unchanged") : ""
-			const hasChanges = diffTableMap ? nodeHasChanges(node, diffTableMap) : true
+			const ownSrcs = tableSourcesMap?.get(t.id) ?? new Set()
+			const allSrcs = nodeSourceIds(node, tableSourcesMap)
+			const diffStatus = hasChanges ? (tDiff?.status ?? (ownSrcs.size ? "proposed" : "unchanged")) : ""
+			const hasChg = hasChanges ? allSrcs.size > 0 : true
 			const facet = t.facet ?? ""
 			const dot =
 				hasFacets && facet
@@ -532,13 +565,13 @@ function renderOutlineNodes(ctx, nodes, depth = 0) {
 				diffStatus && diffStatus !== "unchanged"
 					? `<span class="out-diff out-diff-${diffStatus}">${diffChar[diffStatus]}</span>`
 					: ""
-			return `<li${diffTableMap ? ` data-has-changes="${hasChanges}"` : ""}><a href="#${esc(t.id)}"${facet ? ` data-facet="${esc(facet)}"` : ""}${diffStatus ? ` data-diff="${diffStatus}"` : ""} style="--depth:${depth}" title="${esc(t.id)}">${dot}<span class="out-name">${esc(t.name)}</span>${mark}<span class="out-cmt-dot" aria-hidden="true"></span></a>${node.children ? `<ul>${renderOutlineNodes(ctx, node.children, depth + 1)}</ul>` : ""}</li>`
+			return `<li${hasChanges ? ` data-has-changes="${hasChg}" data-change-sources="${esc([...allSrcs].join(" "))}"` : ""}><a href="#${esc(t.id)}"${facet ? ` data-facet="${esc(facet)}"` : ""}${diffStatus ? ` data-diff="${diffStatus}"` : ""}${hasChanges ? ` data-change-sources="${esc([...ownSrcs].join(" "))}"` : ""} style="--depth:${depth}" title="${esc(t.id)}">${dot}<span class="out-name">${esc(t.name)}</span>${mark}<span class="out-cmt-dot" aria-hidden="true"></span></a>${node.children ? `<ul>${renderOutlineNodes(ctx, node.children, depth + 1)}</ul>` : ""}</li>`
 		})
 		.join("")
 }
 
 function renderSidebar(ctx, activePage, middleHtml) {
-	const { editorial, schema, diff, hasLifecycles, facetHues } = ctx
+	const { editorial, schema, changeSources, hasChanges, hasLifecycles, facetHues } = ctx
 	const brandLogo = editorial._logoSvgInline
 		? `<span class="brand-logo" aria-hidden="true">${editorial._logoSvgInline}</span>`
 		: `<span class="brand-mark" aria-hidden="true">${ICON_BRAND}</span>`
@@ -549,12 +582,24 @@ function renderSidebar(ctx, activePage, middleHtml) {
 </nav>`
 		: ""
 
-	const diffToggle = diff
-		? `<div class="seg" id="diff-seg" role="radiogroup" aria-label="Diff view">
+	const diffToggle = hasChanges
+		? `<div class="seg" id="diff-seg" role="radiogroup" aria-label="Change view">
 <button type="button" role="radio" aria-checked="true" data-diff-toggle="changed">Changed</button>
 <button type="button" role="radio" aria-checked="false" data-diff-toggle="all">All</button>
 </div>`
 		: ""
+
+	const sourceFilter =
+		changeSources.length > 1
+			? `<div class="source-chips" id="source-seg" role="radiogroup" aria-label="Filter by change source">
+<button type="button" role="radio" aria-checked="true" data-source-filter="all">All sources</button>${changeSources
+					.map(
+						(s) =>
+							`<button type="button" role="radio" aria-checked="false" data-source-filter="${esc(s.id)}" data-source-tone="${esc(s.tone)}">${esc(s.shortLabel)}</button>`
+					)
+					.join("")}
+</div>`
+			: ""
 
 	const facetFilter =
 		schema.facets && schema.facets.length > 0
@@ -573,6 +618,7 @@ function renderSidebar(ctx, activePage, middleHtml) {
 			? `<div class="side-controls">
 <label class="search">${ICON_SEARCH}<input id="search" type="search" placeholder="Search tables, columns, enums" autocomplete="off" spellcheck="false" aria-controls="results"><kbd>/</kbd></label>
 ${diffToggle}
+${sourceFilter}
 ${facetFilter}
 <p class="live-count" id="live-count" aria-live="polite"></p>
 </div>`
@@ -581,7 +627,7 @@ ${facetFilter}
 	return `<button class="side-toggle" id="side-toggle" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="Toggle navigation">${ICON_SIDEBAR}</button>
 <div class="side-backdrop" id="side-backdrop"></div>
 <aside class="sidebar" id="sidebar" aria-label="Navigation">
-<div class="side-brand">${brandLogo}<span class="brand-title" title="${esc(editorial.title)}">${esc(editorial.title)}</span>${diff ? `<span class="diff-pill">Diff</span>` : ""}</div>
+<div class="side-brand">${brandLogo}<span class="brand-title" title="${esc(editorial.title)}">${esc(editorial.title)}</span>${hasChanges ? `<span class="diff-pill">${changeSources.length > 1 ? `${changeSources.length} sources` : "Diff"}</span>` : ""}</div>
 ${pageNav}
 ${controls}
 ${middleHtml}
@@ -600,7 +646,7 @@ function renderCommentsPopover() {
 </div>`
 }
 
-function renderDiffSummary(diff) {
+function renderDiffSummary(diff, multiSource = false) {
 	if (!diff) return ""
 	const counts = { added: 0, modified: 0, renamed: 0, removed: 0 }
 	for (const t of diff.tables) counts[t.status]++
@@ -617,11 +663,83 @@ function renderDiffSummary(diff) {
 		.map((t) => `<a class="diff-jump diff-jump-${t.status}" href="#${esc(t.id)}"><span class="out-diff out-diff-${t.status}">${diffChar[t.status]}</span>${esc(t.id)}</a>`)
 		.join("")
 
-	return `<section class="diff-summary" aria-label="Proposed changes">
-<div class="diff-summary-head"><h2>Schema changes</h2><span class="diff-refs">${esc(diff.baseLabel)} → ${esc(diff.nextLabel)}</span></div>
+	const filterBtn = multiSource
+		? `<button type="button" class="card-filter-btn" data-card-filter="diff" aria-pressed="false">Focus</button>`
+		: ""
+
+	return `<section class="diff-summary" id="source-diff" data-source-id="diff" aria-label="Schema changes">
+<div class="diff-summary-head"><h2>Schema changes</h2><span class="diff-refs">${esc(diff.baseLabel)} → ${esc(diff.nextLabel)}</span>${filterBtn}</div>
 ${diff.summary ? `<p class="diff-prose">${md(diff.summary)}</p>` : ""}
 <p class="diff-counts">${statParts.length ? statParts.join("") : "<span>No structural changes</span>"}</p>
 ${jumps ? `<div class="diff-jumps">${jumps}</div>` : ""}
+</section>`
+}
+
+function renderProposalCard(src, tableMap, multiSource = false, totalProposalCards = 1) {
+	const sev = src.severity ?? "info"
+	const affectedTables = new Set()
+	const heavyCount = src.items.filter((it) => it.migration === "heavy").length
+	for (const it of src.items) {
+		for (const t of it.tables ?? []) affectedTables.add(t)
+	}
+	const stats = [
+		`<span class="pc-count pc-sev-${esc(sev)}">${src.items.length} proposal${src.items.length === 1 ? "" : "s"}</span>`,
+		affectedTables.size ? `<span>${affectedTables.size} table${affectedTables.size === 1 ? "" : "s"}</span>` : "",
+		heavyCount ? `<span class="pc-heavy">${heavyCount} heavy migration${heavyCount === 1 ? "" : "s"}</span>` : ""
+	].filter(Boolean)
+
+	const filterBtn = multiSource
+		? `<button type="button" class="card-filter-btn" data-card-filter="${esc(src.id)}" aria-pressed="false">Focus</button>`
+		: ""
+
+	const itemsHtml = src.items
+		.map((it) => {
+			const propTarget = `proposal:${it.id}`
+			const meta = [sev, it.kind, it.migration ? `${it.migration} migration` : "", it.consensus].filter(Boolean).join(" · ")
+			const tableJumps = [
+				...(it.tables ?? []).map((tid) =>
+					tableMap.has(tid)
+						? `<a class="diff-jump prop-jump" href="#${esc(tid)}">${esc(tid)}</a>`
+						: `<span class="diff-jump prop-jump">${esc(tid)}</span>`
+				),
+				...(it.newTables ?? []).map((tid) => `<span class="diff-jump prop-jump-new">+ ${esc(tid)} (new)</span>`),
+				...(it.enums ?? []).map((eid) => `<span class="diff-jump prop-jump-enum">enum ${esc(eid)}</span>`)
+			].join("")
+
+			const bodyParts = [
+				it.evidence ? `<p><strong>Evidence:</strong> ${linkTablesInText(md(it.evidence), tableMap, "")}</p>` : "",
+				`<p><strong>Proposal:</strong> ${linkTablesInText(md(it.proposal), tableMap, "")}</p>`,
+				it.whyNow ? `<p><strong>Why now:</strong> ${linkTablesInText(md(it.whyNow), tableMap, "")}</p>` : "",
+				it.alternatives ? `<p><strong>Alternatives rejected:</strong> ${linkTablesInText(md(it.alternatives), tableMap, "")}</p>` : ""
+			].filter(Boolean)
+
+			return `<div class="prop-item" id="prop-${esc(it.id)}" data-severity="${esc(sev)}" data-comment-target="${esc(propTarget)}" data-comment-kind="proposal" data-comment-label="${esc(it.id)}: ${esc(it.title)}" data-comment-meta="${esc(meta)}">
+<div class="prop-row">
+<details class="prop-details">
+<summary class="prop-summary"><span class="prop-id">${esc(it.id)}</span><span class="prop-title">${md(it.title)}</span><span class="prop-badges"><span class="prop-kind prop-kind-${esc(it.kind)}">${esc(it.kind)}</span>${it.migration ? `<span class="prop-mig prop-mig-${esc(it.migration)}">${esc(it.migration)}</span>` : ""}${it.consensus ? `<span class="prop-cons">${esc(it.consensus)}</span>` : ""}</span></summary>
+${tableJumps ? `<div class="diff-jumps prop-tables">${tableJumps}</div>` : ""}
+<div class="prop-body">${bodyParts.join("\n")}</div>
+</details>
+<span class="prop-actions">${commentBtn(propTarget, `${it.id}: ${it.title}`)}</span>
+</div>
+<div class="cmt-slot"></div>
+</div>`
+		})
+		.join("\n")
+
+	const openByDefault = totalProposalCards === 1 || sev === "critical" || src.items.length <= 5
+	const listSection = itemsHtml
+		? `<details class="prop-card-details"${openByDefault ? " open" : ""}>
+<summary class="prop-card-toggle"><span class="prop-card-toggle-open">Hide ${src.items.length} proposal${src.items.length === 1 ? "" : "s"}</span><span class="prop-card-toggle-closed">Show ${src.items.length} proposal${src.items.length === 1 ? "" : "s"}</span></summary>
+<div class="prop-list">${itemsHtml}</div>
+</details>`
+		: ""
+
+	return `<section class="diff-summary prop-card" id="source-${esc(src.id)}" data-source-id="${esc(src.id)}" data-severity="${esc(sev)}" aria-label="${esc(src.title)}">
+<div class="diff-summary-head"><h2>${esc(src.title)}</h2>${src.source ? `<span class="diff-refs">${esc(src.source)}</span>` : ""}${filterBtn}</div>
+${src.summary ? `<p class="diff-prose">${linkTablesInText(md(src.summary), tableMap, "")}</p>` : ""}
+<p class="diff-counts">${stats.join("")}</p>
+${listSection}
 </section>`
 }
 
@@ -699,22 +817,63 @@ ${boxes.join("\n")}
 </svg>`
 }
 
-function linkTablesInText(html, tableMap) {
+function linkTablesInText(html, tableMap, pagePrefix = "./index.html") {
 	return html.replace(/<code>([A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*)<\/code>/g, (whole, id) =>
-		tableMap.has(id) ? `<a class="tlink" href="./index.html#${esc(id)}"><code>${esc(id)}</code></a>` : whole
+		tableMap.has(id) ? `<a class="tlink" href="${pagePrefix}#${esc(id)}"><code>${esc(id)}</code></a>` : whole
 	)
 }
 
-export function renderSite({ schema, editorial, diff = null, lifecycles = null, editorialDir, lifecyclesDir, outDir }) {
+function normalizeProposalDocs(proposals) {
+	if (!proposals) return []
+	const docs = Array.isArray(proposals) ? proposals : [proposals]
+	const out = []
+	for (const doc of docs) {
+		assertValid("proposals", doc, "proposals.json")
+		out.push(...doc.sources)
+	}
+	return out
+}
+
+export function renderSite({ schema, editorial, diff = null, proposals = null, lifecycles = null, editorialDir, lifecyclesDir, outDir }) {
 	assertValid("schema", schema, "schema.json")
 	assertValid("editorial", editorial, "editorial.json")
 	if (diff) assertValid("diff", diff, "diff.json")
+	const proposalSources = normalizeProposalDocs(proposals)
 	if (lifecycles) assertValid("lifecycles", lifecycles, "lifecycles.json")
 
 	// Prepare combined table map (live tables + any removed tables from diff)
 	const allTables = [...schema.tables]
 	const tableMap = new Map(schema.tables.map((t) => [t.id, t]))
 	const diffTableMap = diff ? new Map(diff.tables.map((t) => [t.id, t])) : null
+	const tableSourcesMap = new Map()
+	const tableProposalsMap = new Map()
+	const addTableSource = (tid, srcId) => {
+		if (!tableSourcesMap.has(tid)) tableSourcesMap.set(tid, new Set())
+		tableSourcesMap.get(tid).add(srcId)
+	}
+	if (diff) {
+		for (const td of diff.tables) addTableSource(td.id, "diff")
+	}
+	for (const src of proposalSources) {
+		for (const item of src.items) {
+			for (const tid of item.tables ?? []) {
+				addTableSource(tid, src.id)
+				if (!tableProposalsMap.has(tid)) tableProposalsMap.set(tid, [])
+				tableProposalsMap.get(tid).push({ source: src, item })
+			}
+		}
+	}
+	const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : "")
+	const changeSources = [
+		...(diff ? [{ id: "diff", label: diff.nextLabel, shortLabel: diff.nextLabel, tone: "diff" }] : []),
+		...proposalSources.map((src) => ({
+			id: src.id,
+			label: src.title,
+			shortLabel: src.shortLabel ?? (src.severity ? cap(src.severity) : src.title),
+			tone: src.severity ?? "info"
+		}))
+	]
+	const hasChanges = changeSources.length > 0
 	const removedUnplaced = []
 
 	// Clone chapters so we don't mutate caller data
@@ -763,28 +922,39 @@ export function renderSite({ schema, editorial, diff = null, lifecycles = null, 
 		schema,
 		editorial: edWithSvg,
 		diff,
+		changeSources,
+		hasChanges,
 		hasLifecycles: Boolean(lifecycles),
 		allTables,
 		tableMap,
 		notes: editorial.tables,
 		enums,
 		diffTableMap,
+		tableSourcesMap,
+		tableProposalsMap,
 		hasFacets,
 		facetHues,
 		facetLabels
 	}
 
+	const chapterSources = new Map(
+		chapters.map((ch) => {
+			const s = new Set()
+			for (const g of ch.groups) for (const n of g.nodes) nodeSourceIds(n, tableSourcesMap, s)
+			return [ch.id, s]
+		})
+	)
 	const chapterHasChanges = new Map(
-		chapters.map((ch) => [
-			ch.id,
-			diffTableMap ? ch.groups.some((g) => g.nodes.some((n) => nodeHasChanges(n, diffTableMap))) : true
-		])
+		chapters.map((ch) => [ch.id, hasChanges ? chapterSources.get(ch.id).size > 0 : true])
 	)
 
 	// Render chapters
 	const chaptersHtml = chapters.map((ch, i) => {
 		const ids = ch.groups.flatMap((g) => nodeTables(g.nodes))
 		const chHasChanges = chapterHasChanges.get(ch.id)
+		const chSrcAttr = hasChanges
+			? ` data-has-changes="${chHasChanges}" data-change-sources="${esc([...chapterSources.get(ch.id)].join(" "))}"`
+			: ""
 		const facetCounts = hasFacets
 			? schema.facets
 					.map((f) => ({ f, n: ids.filter((id) => tableMap.get(id)?.facet === f.id).length }))
@@ -795,11 +965,13 @@ export function renderSite({ schema, editorial, diff = null, lifecycles = null, 
 
 		const customDiagram = ch.diagramSvg ? readInlineSvg(editorialDir, ch.diagramSvg) : null
 		const wantAuto = ch.autoDiagram ?? !customDiagram
-		const autoDiagram = wantAuto ? renderChapterDiagram(ch, tableMap, editorial.tables, diffTableMap, hasFacets, facetHues) : null
+		const autoDiagram = wantAuto
+			? renderChapterDiagram(ch, tableMap, editorial.tables, diffTableMap, tableSourcesMap, hasChanges, hasFacets, facetHues)
+			: null
 		const out = outwardRefs(ch, tableMap)
 		const chAnchor = `ch-${ch.id}`
 
-		return `<section class="chapter" id="${esc(chAnchor)}" style="--hue:${ch.hue}"${diffTableMap ? ` data-has-changes="${chHasChanges}"` : ""} data-comment-target="${esc(chAnchor)}" data-comment-kind="chapter" data-comment-label="Chapter ${num(i)} · ${esc(ch.title)}">
+		return `<section class="chapter" id="${esc(chAnchor)}" style="--hue:${ch.hue}"${chSrcAttr} data-comment-target="${esc(chAnchor)}" data-comment-kind="chapter" data-comment-label="Chapter ${num(i)} · ${esc(ch.title)}">
 <header class="ch-head">
 <p class="ch-num">Chapter ${num(i)}</p>
 <div class="ch-head-row"><h2>${esc(ch.title)}</h2>${commentBtn(chAnchor, ch.title)}</div>
@@ -813,8 +985,13 @@ ${autoDiagram ? `<figure class="diagram-wrap">${autoDiagram}<figcaption><span cl
 ${out.length ? `<p class="outward"><span class="trace-k">References into other chapters</span>${out.map((o) => `<a class="chip" href="#${esc(o.target)}" title="from ${esc(o.from.map(shortName).join(", "))}">${esc(o.target)}</a>`).join("")}</p>` : ""}
 ${ch.groups
 	.map((g, gi) => {
-		const gHasChanges = diffTableMap ? g.nodes.some((n) => nodeHasChanges(n, diffTableMap)) : true
-		return `<div class="group" id="${esc(chAnchor)}-${gi + 1}"${diffTableMap ? ` data-has-changes="${gHasChanges}"` : ""}><h3 class="group-title">${esc(g.title)}</h3>
+		const gSrcs = new Set()
+		for (const n of g.nodes) nodeSourceIds(n, tableSourcesMap, gSrcs)
+		const gHasChanges = hasChanges ? gSrcs.size > 0 : true
+		const gAttr = hasChanges
+			? ` data-has-changes="${gHasChanges}" data-change-sources="${esc([...gSrcs].join(" "))}"`
+			: ""
+		return `<div class="group" id="${esc(chAnchor)}-${gi + 1}"${gAttr}><h3 class="group-title">${esc(g.title)}</h3>
 ${g.nodes.map((node) => renderTableBlock(ctx, node, undefined)).join("\n")}
 </div>`
 	})
@@ -831,12 +1008,21 @@ ${g.nodes.map((node) => renderTableBlock(ctx, node, undefined)).join("\n")}
 	const colTotal = schema.tables.reduce((n, t) => n + t.columns.length, 0)
 	const rawOverviewSvg = editorial.overview.svg ? readInlineSvg(editorialDir, editorial.overview.svg) : null
 	const overviewSvg =
-		rawOverviewSvg && diffTableMap
+		rawOverviewSvg && hasChanges
 			? rawOverviewSvg.replace(/<a\b([^>]*\b(?:xlink:)?href=["']#ch-([^"']+)["'][^>]*)>/g, (match, attrs, chId) => {
 					if (!chapterHasChanges.has(chId) || /\bdata-has-changes=/.test(attrs)) return match
-					return `<a${attrs} data-has-changes="${chapterHasChanges.get(chId)}">`
+					const srcs = [...(chapterSources.get(chId) ?? [])].join(" ")
+					return `<a${attrs} data-has-changes="${chapterHasChanges.get(chId)}" data-change-sources="${esc(srcs)}">`
 				})
 			: rawOverviewSvg
+	const multiSource = changeSources.length > 1
+	const cardsHtml = [
+		renderDiffSummary(diff, multiSource),
+		...proposalSources.map((src) => renderProposalCard(src, tableMap, multiSource, proposalSources.length))
+	]
+		.filter(Boolean)
+		.join("\n")
+	const changeCardsBlock = cardsHtml ? `<div class="change-cards">\n${cardsHtml}\n</div>` : ""
 	const rulesHtml = editorial.overview.rules?.length
 		? `<div class="howto">
 <h2>Conventions</h2>
@@ -855,7 +1041,7 @@ ${editorial.subtitle ? `<p class="ori-sub">${esc(editorial.subtitle)}</p>` : ""}
 <p class="lede">${md(editorial.overview.lead)}</p>
 <p class="counts"><span class="count total">${schema.tables.length} tables</span>${schemaCounts}<span class="count">${schema.enums.length} enums</span><span class="count">${colTotal} columns</span></p>
 </div>
-${renderDiffSummary(diff)}
+${changeCardsBlock}
 ${overviewSvg ? `<figure class="arch-wrap">${overviewSvg}</figure>` : ""}
 ${rulesHtml}
 </section>`
@@ -866,12 +1052,21 @@ ${rulesHtml}
 <a class="out-top" href="#orientation">Overview</a>
 ${chapters
 	.map((ch, i) => {
-		const chHasChanges = diffTableMap ? ch.groups.some((g) => g.nodes.some((n) => nodeHasChanges(n, diffTableMap))) : true
-		return `<details class="out-ch" style="--hue:${ch.hue}"${diffTableMap ? ` data-has-changes="${chHasChanges}"` : ""}><summary><a href="#ch-${esc(ch.id)}" title="${esc(ch.title)}"><span class="out-num">${num(i)}</span><span class="out-ch-title">${esc(ch.title)}</span></a></summary>
+		const chSrcs = chapterSources.get(ch.id) ?? new Set()
+		const chHasChanges = chapterHasChanges.get(ch.id)
+		const chAttr = hasChanges
+			? ` data-has-changes="${chHasChanges}" data-change-sources="${esc([...chSrcs].join(" "))}"`
+			: ""
+		return `<details class="out-ch" style="--hue:${ch.hue}"${chAttr}><summary><a href="#ch-${esc(ch.id)}" title="${esc(ch.title)}"><span class="out-num">${num(i)}</span><span class="out-ch-title">${esc(ch.title)}</span></a></summary>
 ${ch.groups
 	.map((g) => {
-		const gHasChanges = diffTableMap ? g.nodes.some((n) => nodeHasChanges(n, diffTableMap)) : true
-		return `<p class="out-group"${diffTableMap ? ` data-has-changes="${gHasChanges}"` : ""}>${esc(g.title)}</p><ul>${renderOutlineNodes(ctx, g.nodes)}</ul>`
+		const gSrcs = new Set()
+		for (const n of g.nodes) nodeSourceIds(n, tableSourcesMap, gSrcs)
+		const gHasChanges = hasChanges ? gSrcs.size > 0 : true
+		const gAttr = hasChanges
+			? ` data-has-changes="${gHasChanges}" data-change-sources="${esc([...gSrcs].join(" "))}"`
+			: ""
+		return `<p class="out-group"${gAttr}>${esc(g.title)}</p><ul>${renderOutlineNodes(ctx, g.nodes)}</ul>`
 	})
 	.join("")}
 </details>`
@@ -904,7 +1099,7 @@ ${renderCommentsPopover()}
 			description: editorial.overview.lead,
 			docId: editorial.docId,
 			docTitle: editorial.title,
-			hasDiff: Boolean(diff),
+			hasDiff: hasChanges,
 			body: indexBody
 		})
 	)
@@ -963,7 +1158,7 @@ ${renderCommentsPopover()}`
 				description: lifecycles.intro ?? `End-to-end lifecycles for ${editorial.title}.`,
 				docId: editorial.docId,
 				docTitle: editorial.title,
-				hasDiff: Boolean(diff),
+				hasDiff: hasChanges,
 				body: lcBody
 			})
 		)
@@ -975,17 +1170,18 @@ ${renderCommentsPopover()}`
 }
 
 function parseArgs(argv) {
-	const opts = { schema: null, editorial: null, diff: null, lifecycles: null, out: null }
+	const opts = { schema: null, editorial: null, diff: null, proposals: [], lifecycles: null, out: null }
 	for (let i = 0; i < argv.length; i++) {
 		const a = argv[i]
 		if (a === "--schema") opts.schema = argv[++i]
 		else if (a === "--editorial") opts.editorial = argv[++i]
 		else if (a === "--diff") opts.diff = argv[++i]
+		else if (a === "--proposals") opts.proposals.push(argv[++i])
 		else if (a === "--lifecycles") opts.lifecycles = argv[++i]
 		else if (a === "--out") opts.out = argv[++i]
 		else if (a === "-h" || a === "--help") {
 			console.log(
-				"Usage: node render.mjs --schema <schema.json> --editorial <editorial.json> [--diff <diff.json>] [--lifecycles <lifecycles.json>] --out <site-dir>"
+				"Usage: node render.mjs --schema <schema.json> --editorial <editorial.json> [--diff <diff.json>] [--proposals <proposals.json> ...] [--lifecycles <lifecycles.json>] --out <site-dir>"
 			)
 			process.exit(0)
 		} else {
@@ -1001,11 +1197,13 @@ if (isMain(import.meta.url)) {
 	const schema = JSON.parse(readFileSync(opts.schema, "utf8"))
 	const editorial = JSON.parse(readFileSync(opts.editorial, "utf8"))
 	const diff = opts.diff ? JSON.parse(readFileSync(opts.diff, "utf8")) : null
+	const proposals = opts.proposals.length ? opts.proposals.map((p) => JSON.parse(readFileSync(p, "utf8"))) : null
 	const lifecycles = opts.lifecycles ? JSON.parse(readFileSync(opts.lifecycles, "utf8")) : null
 	renderSite({
 		schema,
 		editorial,
 		diff,
+		proposals,
 		lifecycles,
 		editorialDir: dirname(resolve(opts.editorial)),
 		lifecyclesDir: opts.lifecycles ? dirname(resolve(opts.lifecycles)) : null,

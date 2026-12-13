@@ -13,13 +13,14 @@ function flattenNodes(nodes, out = []) {
 	return out
 }
 
-export function verifySite({ schema, editorial, diff = null, lifecycles = null, siteDir }) {
+export function verifySite({ schema, editorial, diff = null, proposals = null, lifecycles = null, siteDir }) {
 	const failures = []
 	const results = []
 	const check = (name, problems) => {
 		results.push(`${problems.length ? "FAIL" : "ok  "} ${name}${problems.length ? `: ${problems.length} problem(s)` : ""}`)
 		failures.push(...problems.slice(0, 25).map((p) => `  ${name}: ${p}`))
 	}
+	const proposalDocs = !proposals ? [] : Array.isArray(proposals) ? proposals : [proposals]
 
 	// 1. JSON Schema validation
 	{
@@ -27,6 +28,9 @@ export function verifySite({ schema, editorial, diff = null, lifecycles = null, 
 			...validateData("schema", schema).map((e) => `schema.json ${e}`),
 			...validateData("editorial", editorial).map((e) => `editorial.json ${e}`),
 			...(diff ? validateData("diff", diff).map((e) => `diff.json ${e}`) : []),
+			...proposalDocs.flatMap((doc, i) =>
+				validateData("proposals", doc).map((e) => `proposals[${i}] ${e}`)
+			),
 			...(lifecycles ? validateData("lifecycles", lifecycles).map((e) => `lifecycles.json ${e}`) : [])
 		]
 		check("JSON Schema validation", problems)
@@ -134,7 +138,29 @@ export function verifySite({ schema, editorial, diff = null, lifecycles = null, 
 				}
 			}
 		}
-		check("zero stale/unknown IDs in editorial and lifecycles", problems)
+		if (proposalDocs.length) {
+			const liveEnumIds = new Set(schema.enums.map((e) => e.id))
+			if (diff) for (const ed of diff.enums) liveEnumIds.add(ed.id)
+			const seenSources = new Set(diff ? ["diff"] : [])
+			const seenItems = new Set()
+			for (const doc of proposalDocs) {
+				for (const src of doc.sources ?? []) {
+					if (seenSources.has(src.id)) problems.push(`duplicate proposal source id ${src.id}`)
+					seenSources.add(src.id)
+					for (const item of src.items ?? []) {
+						if (seenItems.has(item.id)) problems.push(`duplicate proposal item id ${item.id}`)
+						seenItems.add(item.id)
+						for (const tid of item.tables ?? []) {
+							if (!expectedTableIds.has(tid)) problems.push(`proposal ${item.id} references unknown table ${tid}`)
+						}
+						for (const eid of item.enums ?? []) {
+							if (!liveEnumIds.has(eid)) problems.push(`proposal ${item.id} references unknown enum ${eid}`)
+						}
+					}
+				}
+			}
+		}
+		check("zero stale/unknown IDs in editorial, proposals, and lifecycles", problems)
 	}
 
 	// 4. Every in-page link, FK link, SVG link, and lifecycle link resolves
@@ -239,17 +265,18 @@ export function verifySite({ schema, editorial, diff = null, lifecycles = null, 
 }
 
 function parseArgs(argv) {
-	const opts = { schema: null, editorial: null, diff: null, lifecycles: null, site: null }
+	const opts = { schema: null, editorial: null, diff: null, proposals: [], lifecycles: null, site: null }
 	for (let i = 0; i < argv.length; i++) {
 		const a = argv[i]
 		if (a === "--schema") opts.schema = argv[++i]
 		else if (a === "--editorial") opts.editorial = argv[++i]
 		else if (a === "--diff") opts.diff = argv[++i]
+		else if (a === "--proposals") opts.proposals.push(argv[++i])
 		else if (a === "--lifecycles") opts.lifecycles = argv[++i]
 		else if (a === "--site") opts.site = argv[++i]
 		else if (a === "-h" || a === "--help") {
 			console.log(
-				"Usage: node verify.mjs --schema <schema.json> --editorial <editorial.json> [--diff <diff.json>] [--lifecycles <lifecycles.json>] --site <site-dir>"
+				"Usage: node verify.mjs --schema <schema.json> --editorial <editorial.json> [--diff <diff.json>] [--proposals <proposals.json> ...] [--lifecycles <lifecycles.json>] --site <site-dir>"
 			)
 			process.exit(0)
 		} else {
@@ -265,8 +292,9 @@ if (isMain(import.meta.url)) {
 	const schema = JSON.parse(readFileSync(opts.schema, "utf8"))
 	const editorial = JSON.parse(readFileSync(opts.editorial, "utf8"))
 	const diff = opts.diff ? JSON.parse(readFileSync(opts.diff, "utf8")) : null
+	const proposals = opts.proposals.length ? opts.proposals.map((p) => JSON.parse(readFileSync(p, "utf8"))) : null
 	const lifecycles = opts.lifecycles ? JSON.parse(readFileSync(opts.lifecycles, "utf8")) : null
-	const { ok, results, failures } = verifySite({ schema, editorial, diff, lifecycles, siteDir: resolve(opts.site) })
+	const { ok, results, failures } = verifySite({ schema, editorial, diff, proposals, lifecycles, siteDir: resolve(opts.site) })
 	console.log(results.join("\n"))
 	if (!ok) {
 		console.error(failures.join("\n"))

@@ -13,7 +13,7 @@ Workspace lives in `<scratch>/schema-doc/<slug>/`, where `<scratch>` is the repo
 
 Discuss in chat and get the owner's go before writing files:
 
-- **Mode**: default to change review (`base.json` → `next.json` → `diff.json`, opening on `Changed`) whenever the task names a PR, branch, migration range, or proposed change — including updates to an existing doc. Pin `base` to `git merge-base <target> <head>` (or pre-change state for a migration range) and `next` to `<head>`. Use live reference (`schema.json` without `--diff`) otherwise or when asked to publish a live reference (removing dropped IDs from `editorial.json`).
+- **Mode**: default to change review (`base.json` → `next.json` → `diff.json`, opening on `Changed`) whenever the task names a PR, branch, migration range, or proposed change — including updates to an existing doc. Pin `base` to `git merge-base <target> <head>` (or pre-change state for a migration range) and `next` to `<head>`. Add `--proposals <file>` (repeatable, `proposals.schema.json`) to render pre-SQL review or audit proposals as separate cards alongside or instead of a structural diff. Use live reference (`schema.json` without `--diff` or `--proposals`) otherwise or when asked to publish a live reference (removing dropped IDs from `editorial.json`).
 - **Source tier**: Postgres migrations (`extract-pg.mjs --migrations`), live/local Postgres (`--pg <url>` only when already running or trivial to spin up), or semantic derivation / a tiny repo-local adapter (for non-Postgres DBs, ORM-only repos, or pre-SQL proposals).
 - **Structure**: chapters, sidecar nesting, optional domain facets (e.g. fact / projection), and whether to include `lifecycles.json`.
 - **Custom SVGs**: whether to author an interactive overview System Map (`overview.svg`) or bespoke chapter diagram (`diagramSvg`) in addition to the auto-generated chapter diagrams.
@@ -31,7 +31,7 @@ Emit `schema.json` conforming to [`schemas/schema.schema.json`](schemas/schema.s
 
 ## 3. Author
 
-Read [`editorial-guide.md`](editorial-guide.md) and [`schemas/editorial.schema.json`](schemas/editorial.schema.json) (plus [`schemas/lifecycles.schema.json`](schemas/lifecycles.schema.json) if building lifecycles).
+Read [`editorial-guide.md`](editorial-guide.md) and [`schemas/editorial.schema.json`](schemas/editorial.schema.json) (plus [`schemas/proposals.schema.json`](schemas/proposals.schema.json) for proposal cards or [`schemas/lifecycles.schema.json`](schemas/lifecycles.schema.json) if building lifecycles).
 
 - Small schemas (≤25 tables): author `editorial.json` directly.
 - Large schemas (>25 tables): lock `chapters` first, then fan out parallel subagents per chapter (giving each subagent its table subset, domain glossary/source docs, and `editorial-guide.md`) and merge into `editorial.json`.
@@ -41,8 +41,8 @@ Read [`editorial-guide.md`](editorial-guide.md) and [`schemas/editorial.schema.j
 
 ## 4. Render, Verify & Serve
 
-1. Render: `node <skill>/scripts/render.mjs --schema <ws>/schema.json --editorial <ws>/editorial.json [--diff <ws>/diff.json] [--lifecycles <ws>/lifecycles.json] --out <ws>/site`
-2. Gate: `node <skill>/scripts/verify.mjs --schema <ws>/schema.json --editorial <ws>/editorial.json [--diff <ws>/diff.json] [--lifecycles <ws>/lifecycles.json] --site <ws>/site` — must exit `0` with all 6 checks green.
+1. Render: `node <skill>/scripts/render.mjs --schema <ws>/schema.json --editorial <ws>/editorial.json [--diff <ws>/diff.json] [--proposals <ws>/proposals.json ...] [--lifecycles <ws>/lifecycles.json] --out <ws>/site`
+2. Gate: `node <skill>/scripts/verify.mjs --schema <ws>/schema.json --editorial <ws>/editorial.json [--diff <ws>/diff.json] [--proposals <ws>/proposals.json ...] [--lifecycles <ws>/lifecycles.json] --site <ws>/site` — must exit `0` with all 6 checks green.
 3. Visual check: whenever you authored a custom SVG, render screenshots in headless Chrome / Playwright (light and dark, desktop and mobile) and inspect them for clipping, overlap, or contrast bugs before showing the owner.
 4. Serve `<ws>/site` locally (e.g. `python3 -m http.server --bind 127.0.0.1 0 --directory <ws>/site` in background; reuse an already-running server for this workspace instead of starting another) and give the owner the URL. Remind them they can add inline comments and click `Copy` in the sidebar footer to paste Markdown back into chat.
 
