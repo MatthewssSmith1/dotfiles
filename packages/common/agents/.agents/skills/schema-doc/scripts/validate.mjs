@@ -1,5 +1,14 @@
-import { readFileSync } from "node:fs"
+import { readFileSync, realpathSync } from "node:fs"
 import { fileURLToPath } from "node:url"
+
+export function isMain(metaUrl) {
+	if (!process.argv[1]) return false
+	try {
+		return realpathSync(fileURLToPath(metaUrl)) === realpathSync(process.argv[1])
+	} catch {
+		return false
+	}
+}
 
 const SCHEMAS_DIR = new URL("../schemas/", import.meta.url)
 
@@ -114,7 +123,7 @@ export function assertValid(schemaName, data, label = schemaName) {
 	}
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (isMain(import.meta.url)) {
 	const [, , schemaName, jsonPath] = process.argv
 	if (!schemaName || !jsonPath) {
 		console.error("Usage: node validate.mjs <schema|editorial|diff|lifecycles> <file.json>")

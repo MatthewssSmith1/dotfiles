@@ -33,8 +33,8 @@ Provide one plain-English line in `constraints` (keyed by constraint name) for e
 ## Diff rationale
 
 In change mode (`diff.json` present):
-- Set `diff.summary` to a concise 1–2 sentence overview of *why* the change exists.
-- Add `changeNote` on changed tables and `columnChangeNotes` on modified/added columns when the motivation or migration subtlety is non-obvious. Keep unchanged tables untouched.
+- Pass `diff.mjs --summary "..."` for a concise 1–2 sentence overview of *why* the change exists (stored as `diff.summary` in `diff.json`).
+- Add `changeNote` on changed tables and `columnChangeNotes` on modified/added columns in `editorial.json` when the motivation or migration subtlety is non-obvious. Keep unchanged tables untouched.
 
 ## Lifecycles (optional)
 

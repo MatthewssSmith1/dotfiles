@@ -1,7 +1,6 @@
 import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join, resolve } from "node:path"
-import { fileURLToPath } from "node:url"
-import { validateData } from "./validate.mjs"
+import { isMain, validateData } from "./validate.mjs"
 
 const decode = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&")
 const textOf = (html) => decode(html.replace(/<[^>]+>/g, "")).trim()
@@ -261,7 +260,7 @@ function parseArgs(argv) {
 	return opts
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (isMain(import.meta.url)) {
 	const opts = parseArgs(process.argv.slice(2))
 	const schema = JSON.parse(readFileSync(opts.schema, "utf8"))
 	const editorial = JSON.parse(readFileSync(opts.editorial, "utf8"))

@@ -1,7 +1,7 @@
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
-import { assertValid } from "./validate.mjs"
+import { assertValid, isMain } from "./validate.mjs"
 
 const ASSETS_DIR = fileURLToPath(new URL("../assets", import.meta.url))
 const DEFAULT_FACET_HUES = [185, 258, 41, 145, 315, 210]
@@ -774,10 +774,17 @@ export function renderSite({ schema, editorial, diff = null, lifecycles = null, 
 		facetLabels
 	}
 
+	const chapterHasChanges = new Map(
+		chapters.map((ch) => [
+			ch.id,
+			diffTableMap ? ch.groups.some((g) => g.nodes.some((n) => nodeHasChanges(n, diffTableMap))) : true
+		])
+	)
+
 	// Render chapters
 	const chaptersHtml = chapters.map((ch, i) => {
 		const ids = ch.groups.flatMap((g) => nodeTables(g.nodes))
-		const chHasChanges = diffTableMap ? ch.groups.some((g) => g.nodes.some((n) => nodeHasChanges(n, diffTableMap))) : true
+		const chHasChanges = chapterHasChanges.get(ch.id)
 		const facetCounts = hasFacets
 			? schema.facets
 					.map((f) => ({ f, n: ids.filter((id) => tableMap.get(id)?.facet === f.id).length }))
@@ -822,7 +829,14 @@ ${g.nodes.map((node) => renderTableBlock(ctx, node, undefined)).join("\n")}
 		.map(({ s, n }) => `<span class="count">${n} in <code>${esc(s)}</code></span>`)
 		.join("")
 	const colTotal = schema.tables.reduce((n, t) => n + t.columns.length, 0)
-	const overviewSvg = editorial.overview.svg ? readInlineSvg(editorialDir, editorial.overview.svg) : null
+	const rawOverviewSvg = editorial.overview.svg ? readInlineSvg(editorialDir, editorial.overview.svg) : null
+	const overviewSvg =
+		rawOverviewSvg && diffTableMap
+			? rawOverviewSvg.replace(/<a\b([^>]*\b(?:xlink:)?href=["']#ch-([^"']+)["'][^>]*)>/g, (match, attrs, chId) => {
+					if (!chapterHasChanges.has(chId) || /\bdata-has-changes=/.test(attrs)) return match
+					return `<a${attrs} data-has-changes="${chapterHasChanges.get(chId)}">`
+				})
+			: rawOverviewSvg
 	const rulesHtml = editorial.overview.rules?.length
 		? `<div class="howto">
 <h2>Conventions</h2>
@@ -982,7 +996,7 @@ function parseArgs(argv) {
 	return opts
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (isMain(import.meta.url)) {
 	const opts = parseArgs(process.argv.slice(2))
 	const schema = JSON.parse(readFileSync(opts.schema, "utf8"))
 	const editorial = JSON.parse(readFileSync(opts.editorial, "utf8"))

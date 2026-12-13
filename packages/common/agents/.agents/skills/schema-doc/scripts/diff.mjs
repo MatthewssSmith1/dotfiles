@@ -1,6 +1,5 @@
 import { readFileSync, writeFileSync } from "node:fs"
-import { fileURLToPath } from "node:url"
-import { assertValid } from "./validate.mjs"
+import { assertValid, isMain } from "./validate.mjs"
 
 function fkSig(fk) {
 	return `(${fk.columns.join(", ")}) → ${fk.target}(${fk.targetColumns.join(", ")})`
@@ -107,6 +106,14 @@ function diffConstraints(baseTable, nextTable) {
 export function computeDiff(base, next, opts = {}) {
 	assertValid("schema", base, "base schema.json")
 	assertValid("schema", next, "next schema.json")
+
+	const baseFaceted = base.tables.filter((t) => Boolean(t.facet)).length
+	const nextFaceted = next.tables.filter((t) => Boolean(t.facet)).length
+	if ((baseFaceted === 0) !== (nextFaceted === 0)) {
+		console.error(
+			`[diff] WARN facet asymmetry: base has ${baseFaceted}/${base.tables.length} faceted tables, next has ${nextFaceted}/${next.tables.length} — run the same enrichment pipeline on both base and next`
+		)
+	}
 
 	const renames = opts.renames ?? {}
 	// renames format: { tables?: { [nextId]: baseId }, columns?: { [nextTableId]: { [nextCol]: baseCol } } }
@@ -223,7 +230,7 @@ function parseArgs(argv) {
 	return opts
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (isMain(import.meta.url)) {
 	const opts = parseArgs(process.argv.slice(2))
 	const base = JSON.parse(readFileSync(opts.base, "utf8"))
 	const next = JSON.parse(readFileSync(opts.next, "utf8"))

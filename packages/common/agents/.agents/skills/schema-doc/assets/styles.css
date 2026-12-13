@@ -382,7 +382,9 @@ button { font: inherit; color: inherit; }
 }
 .outline ul a:hover { color: var(--foreground); background: var(--accent); }
 .outline ul a.active { color: var(--foreground); background: var(--accent); font-weight: 600; }
-.outline a.dim { opacity: 0.35; }
+.outline a.dim,
+.outline .out-ch.dim > summary,
+.outline .out-group.dim { opacity: 0.35; }
 .out-diff {
 	flex: none;
 	font-family: var(--mono);
@@ -612,7 +614,7 @@ circle.dot { fill: oklch(var(--chip-l) var(--chip-c) var(--facet-hue, 220)); }
 	stroke-width: 1;
 	transition: stroke 0.15s;
 }
-.sd-box:hover rect, .arch-box:hover rect { stroke: oklch(var(--chip-l) var(--chip-c) var(--hue, 220)); stroke-width: 1.5; }
+.sd-box:hover rect, .sd-box:focus-visible rect, .arch-box:hover rect, .arch-box:focus-visible rect { stroke: oklch(var(--chip-l) var(--chip-c) var(--hue, 220)); stroke-width: 1.5; }
 .sd-num, .arch-num { font-family: var(--mono); font-size: 11px; fill: oklch(var(--chip-l) var(--chip-c) var(--hue, 220)); }
 .sd-title, .arch-title { font-size: 13px; font-weight: 600; fill: var(--foreground); }
 .sd-sub, .arch-sub { font-size: 11.5px; fill: var(--muted-foreground); }
@@ -797,8 +799,13 @@ html[data-diff-view="changed"] #outline li[data-has-changes="false"] {
 html[data-diff-view="changed"] article.tbl[data-diff="unchanged"][data-has-changed-descendant="true"] > .tbl-body {
 	opacity: 0.6;
 }
-html[data-diff-view="changed"] .diagram .node[data-diff="unchanged"] {
-	opacity: 0.3;
+html[data-diff-view="changed"] .diagram .node[data-diff="unchanged"],
+html[data-diff-view="changed"] .arch-wrap a[data-has-changes="false"] {
+	opacity: 0.35;
+}
+html[data-diff-view="changed"] .arch-wrap a[data-has-changes="false"]:hover,
+html[data-diff-view="changed"] .arch-wrap a[data-has-changes="false"]:focus-visible {
+	opacity: 0.75;
 }
 
 /* Inline review comments */

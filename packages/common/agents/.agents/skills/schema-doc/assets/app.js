@@ -74,12 +74,20 @@
 
 	// Diff view toggle (Changed | All)
 	const diffSeg = $("#diff-seg")
+	const openChangedChapters = () => {
+		if (root.dataset.diffView !== "changed") return
+		const changedChs = $$('#outline details.out-ch[data-has-changes="true"]')
+		if (changedChs.length > 0 && changedChs.length <= 3) {
+			for (const d of changedChs) d.open = true
+		}
+	}
 	const setDiffView = (view) => {
 		root.dataset.diffView = view
 		if (diffSeg) {
 			$$("button", diffSeg).forEach((b) => b.setAttribute("aria-checked", String(b.dataset.diffToggle === view)))
 		}
-		updateLiveCount()
+		openChangedChapters()
+		applyFacetFilter()
 	}
 	if (diffSeg) {
 		$$("button", diffSeg).forEach((b) =>
@@ -90,6 +98,8 @@
 	// Facet filter (optional)
 	const tables = $$("article.tbl")
 	const outlineLinks = $$("#outline ul a")
+	const outlineChapters = $$("#outline details.out-ch")
+	const outlineGroups = $$("#outline .out-group")
 	const countEl = $("#live-count")
 	const facetSeg = $("#facet-seg")
 	let facetFilter = "all"
@@ -110,11 +120,22 @@
 	}
 
 	const applyFacetFilter = () => {
+		const onlyChanged = root.dataset.diffView === "changed"
+		const linkMatches = (a) => a.dataset.facet === facetFilter && (!onlyChanged || a.dataset.diff !== "unchanged")
 		for (const t of tables) {
 			const on = facetFilter === "all" || t.dataset.facet === facetFilter
 			t.classList.toggle("dim", !on)
 		}
 		for (const a of outlineLinks) a.classList.toggle("dim", facetFilter !== "all" && a.dataset.facet !== facetFilter)
+		for (const ch of outlineChapters) {
+			const hasMatch = facetFilter === "all" || $$("ul a", ch).some(linkMatches)
+			ch.classList.toggle("dim", !hasMatch)
+		}
+		for (const g of outlineGroups) {
+			const list = g.nextElementSibling
+			const hasMatch = facetFilter === "all" || (list ? $$("a", list).some(linkMatches) : false)
+			g.classList.toggle("dim", !hasMatch)
+		}
 		for (const n of $$(".diagram .node")) n.classList.toggle("dim", facetFilter !== "all" && n.dataset.facet !== facetFilter)
 		updateLiveCount()
 	}
@@ -127,7 +148,8 @@
 			})
 		)
 	}
-	updateLiveCount()
+	openChangedChapters()
+	applyFacetFilter()
 
 	// Scrollspy over tables (schema page)
 	const outline = $("#outline")

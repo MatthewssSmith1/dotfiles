@@ -1,8 +1,7 @@
 import { execFileSync } from "node:child_process"
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
-import { fileURLToPath } from "node:url"
-import { assertValid } from "./validate.mjs"
+import { assertValid, isMain } from "./validate.mjs"
 
 const SAFE_INT = "9007199254740991"
 const SPACE_CLASS = /\[\^?(?=[^\]]*\\u0020)(\\u[0-9a-f]{4}(-\\u[0-9a-f]{4})?)+\]/gi
@@ -1292,7 +1291,7 @@ function parseArgs(argv) {
 	return opts
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (isMain(import.meta.url)) {
 	const opts = parseArgs(process.argv.slice(2))
 	const { model, warnings } = opts.pg ? extractFromPg(opts.pg, opts.schemas) : extractFromMigrations(opts.migrations)
 	writeFileSync(opts.out, `${JSON.stringify(model, null, 2)}\n`)
