@@ -59,6 +59,14 @@ for argument in "$@"; do
   esac
 done
 
+# Claude maps an inherited key to its gateway token and drops TFY_API_KEY.
+# Recover it only for work delegation from the managed TrueFoundry overlay.
+if [[ "$profile" == work && -z "${TFY_API_KEY:-}" &&
+      ${DOTFILES_CLAUDE_PROFILE:-} == work && ${DOTFILES_LAUNCH_PROFILE:-} == work &&
+      ${ANTHROPIC_BASE_URL:-} == https://tfy.promptlens.trilogy.com ]]; then
+  export TFY_API_KEY="${ANTHROPIC_AUTH_TOKEN:-}"
+fi
+unset ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL DOTFILES_CLAUDE_PROFILE
 # The work key comes from the environment or the host-owned truefoundry bundle.
 if [[ "$profile" == work && -z "${TFY_API_KEY:-}" ]]; then
   [[ -z "${DOTFILES_TFY_BUNDLE_LOADED:-}" ]] ||

@@ -25,6 +25,7 @@ validate_bash_closure() {
     .config/dotfiles/bash/personal.bash
     .config/dotfiles/bash/profiles.py
     .config/dotfiles/bash/rc.bash
+    .local/bin/dotfiles-secret
   )
   if [[ "$SELECTED_PROFILE" == omarchy ]]; then
     [[ "${PACKAGES[*]}" == 'common/bash' ]] || die 'native Bash closure must contain only common/bash'
@@ -52,9 +53,9 @@ validate_bash_closure() {
     relative="${LEAN_TARGET_PATHS[index]}"
     source="${LEAN_TARGET_SOURCES[index]}"
     mode=644
-    case "$relative" in .local/share/dotfiles/bin/*) mode=755 ;; esac
+    case "$relative" in .local/share/dotfiles/bin/*|.local/bin/dotfiles-secret) mode=755 ;; esac
     [[ "$(stat -c %a -- "$source")" == "$mode" ]] || die "unexpected Bash payload mode for $relative"
-    case "$relative" in *.bash|.local/share/dotfiles/bin/*) bash -n "$source" || die "invalid Bash payload syntax: $relative" ;; esac
+    case "$relative" in *.bash|.local/share/dotfiles/bin/*|.local/bin/dotfiles-secret) bash -n "$source" || die "invalid Bash payload syntax: $relative" ;; esac
   done
 }
 

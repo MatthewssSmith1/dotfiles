@@ -66,6 +66,8 @@ def load(path):
 def replace(path, text):
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False, mode="w") as tmp:
         tmp.write(text)
+        if path == SOURCE:
+            os.fchmod(tmp.fileno(), 0o644)
     try:
         os.replace(tmp.name, path)
     finally:
@@ -141,7 +143,8 @@ def starship():
     text += '\n[env_var.DOTFILES_WORK]\nformat = "[$env_value](bold yellow) "\n'
     tomllib.loads(text)
     output.parent.mkdir(parents=True, exist_ok=True)
-    replace(output, text)
+    if not output.exists() or output.read_text() != text:
+        replace(output, text)
     print(output)
 
 

@@ -1,6 +1,6 @@
 # Local Environment Bundles
 
-Ubuntu Bash deploys `dotfiles-secret`, an offline launcher that passes one host-owned environment assignment file to one child process. The repository owns the launcher and format contract. The host owns every real bundle; dotfiles never creates, copies, backs up, or removes them. Managed work launchers read only the `truefoundry` bundle, only through `dotfiles-secret` at launch.
+The common Bash package deploys `~/.local/bin/dotfiles-secret`, an offline launcher that passes one host-owned environment assignment file to one child process. The repository owns the launcher and format contract. The host owns every real bundle; dotfiles never creates, copies, backs up, or removes them. Managed work launchers read only the `truefoundry` bundle, only through `dotfiles-secret` at launch.
 
 GitHub VPS PAT bundles use the same safety principles but are loaded by the independent Git-owned `dotfiles-github-auth` executable. Their exact names and single-`GH_TOKEN` format are documented in [GitHub Access](github-access.md); they are not generic `dotfiles-secret` bundles.
 

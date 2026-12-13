@@ -23,8 +23,14 @@ seed_native_home() {
 if [[ "${1:-}" == --version ]]; then printf '%s\n' "${FAKE_OPENCODE_VERSION:-opencode v2.1.2}"; exit; fi
 [[ ! -v OPENCODE_TUI_CONFIG && ! -v OPENCODE_CONFIG_CONTENT && ! -v OPENCODE_SERVER && ! -v OPENCODE_SERVER_URL ]] || exit 99
 [[ ! -v EXPECTED_XDG_CONFIG_HOME || "$XDG_CONFIG_HOME" == "$EXPECTED_XDG_CONFIG_HOME" ]] || exit 98
-[[ ! -v EXPECTED_TFY_API_KEY || "$TFY_API_KEY" == "$EXPECTED_TFY_API_KEY" ]] || exit 97
+if [[ $DOTFILES_LAUNCH_PROFILE == personal ]]; then
+  [[ ! -v TFY_API_KEY ]] || exit 97
+else
+  [[ $DOTFILES_LAUNCH_PROFILE == work && -n $TFY_API_KEY ]] || exit 97
+  [[ ! -v EXPECTED_TFY_API_KEY || "$TFY_API_KEY" == "$EXPECTED_TFY_API_KEY" ]] || exit 97
+fi
 [[ ! -v DOTFILES_TFY_BUNDLE_LOADED ]] || exit 96
+[[ ! -v ANTHROPIC_AUTH_TOKEN && ! -v ANTHROPIC_BASE_URL ]] || exit 95
 printf '%s\n' "$OPENCODE_CONFIG" "$OPENCODE_CLI_CONFIG_CONTENT" "$DOTFILES_OPENCODE_PLUGIN_DIR"
 printf '<%s>\n' "$@"
 exit "${FAKE_OPENCODE_STATUS:-0}"
@@ -267,7 +273,9 @@ output="$(HOME="$home" TFY_API_KEY=fixture-work-key PATH="$launcher_path" OPENCO
 [[ "$output" == "$home/.config/dotfiles/opencode/work.jsonc"$'\n'"$(< "$cli_profile")"$'\n'"$REPO_DIR/packages/common/opencode/.config/dotfiles/opencode/runtime"$'\n<--standalone>\n<literal>' ]] ||
   fail 'work launcher selected the wrong overlays'
 set +e
-output="$(HOME="$home" PATH=/usr/bin:/bin "$home/.local/share/dotfiles/bin/opencode-launch" personal 2>&1)"
+mkdir "$home/no-runtime"
+ln -s /usr/bin/{realpath,dirname} "$home/no-runtime/"
+output="$(HOME="$home" PATH="$home/no-runtime" /bin/bash "$home/.local/share/dotfiles/bin/opencode-launch" personal 2>&1)"
 status=$?
 set -e
 ((status == 127)) || fail 'missing OpenCode executable did not return 127'
@@ -416,6 +424,11 @@ pass
 
 # Work loads a missing key from the truefoundry bundle once, fails closed when
 # it cannot, and personal never consults the bundle.
+output="$(env -u TFY_API_KEY HOME="$themed" PATH="$themed/.local/bin:/usr/bin:/bin" \
+  DOTFILES_CLAUDE_PROFILE=work DOTFILES_LAUNCH_PROFILE=work \
+  ANTHROPIC_BASE_URL=https://tfy.promptlens.trilogy.com ANTHROPIC_AUTH_TOKEN=nested-key \
+  EXPECTED_TFY_API_KEY=nested-key "$themed/.local/bin/opencode-work" run nested)"
+assert_contains "$output" '<nested>'
 secret_bin="$TEST_ROOT/secret-bin"
 mkdir -p "$secret_bin/bundle" "$secret_bin/empty" "$secret_bin/missing"
 printf '#!/usr/bin/env bash\n[[ "$1 $2 $3" == "exec-env truefoundry --" ]] || exit 9\nshift 3\nTFY_API_KEY=bundle-key exec "$@"\n' > "$secret_bin/bundle/dotfiles-secret"

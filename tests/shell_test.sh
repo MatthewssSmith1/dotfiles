@@ -189,6 +189,35 @@ status=$?
 set -e
 ((status == 2)) || fail 'invalid in-memory agent profile did not return 2'
 assert_contains "$output" 'invalid agent profile: broken'
+
+# A disposable checkout exercises edits through the deployed symlink.
+profile_home="$TEST_ROOT/profile-home"
+common="$profile_home/checkout/packages/common"
+resolver="$common/bash/.config/dotfiles/bash/profiles.py"
+rules="$common/agents/.config/dotfiles/agents/profiles.toml"
+mkdir -p "${resolver%/*}" "${rules%/*}" "$profile_home/.config/dotfiles/agents" \
+  "$profile_home/Projects/alpha/two words" "$profile_home/Projects/alpha-other"
+cp "$REPO_DIR/packages/common/bash/.config/dotfiles/bash/profiles.py" "$resolver"
+cp "$REPO_DIR/packages/common/agents/.config/dotfiles/agents/profiles.toml" "$rules"
+printf '# keep this comment\n' >> "$rules"
+ln -s "$rules" "$profile_home/.config/dotfiles/agents/profiles.toml"
+ln -s 'Projects/alpha/two words' "$profile_home/shortcut"
+(
+  export HOME="$profile_home"
+  route() { /usr/bin/python3 -I "$resolver" "$@"; }
+  cd "$HOME/Projects/alpha-other"
+  [[ $(route resolve) == personal ]] || fail 'alpha matched a sibling'
+  cd "$HOME/shortcut"
+  [[ $(route resolve) == work ]] || fail 'physical directory did not select work'
+  route add personal ..
+  [[ $(route resolve) == personal ]] || fail 'local tie lost'
+  route add work --shared
+  [[ $(route resolve) == work ]] || fail 'deeper shared rule lost'
+  route remove --shared
+  [[ $(route resolve) == personal && -L $HOME/.config/dotfiles/agents/profiles.toml &&
+     $(stat -c %a "$rules") == 644 ]] || fail 'shared edit broke deployment'
+  grep -qx '# keep this comment' "$rules" || fail 'shared edit dropped comment'
+) >/dev/null
 rm "$home/.local/share/dotfiles/bin/opencode-launch"
 mkdir -p "$home/.config/dotfiles/opencode" "$home/production-bin"
 ln -s "$REPO_DIR/packages/common/opencode/.config/dotfiles/opencode/personal.jsonc" \

@@ -365,7 +365,7 @@ for option in --settings '--settings=other.json'; do
   assert_contains "$output" 'cannot override the managed overlay'
 done
 set +e
-output="$(HOME="$launcher_home" PATH=/usr/bin:/bin "$launcher" personal 2>&1)"
+output="$(HOME="$launcher_home" PATH="$launcher_home/empty" /bin/bash "$launcher" personal 2>&1)"
 status=$?
 set -e
 ((status == 127)) || fail 'missing native Claude did not return 127'
@@ -412,6 +412,10 @@ output="$(HOME="$env_home" PATH="$env_home/native-bin:/usr/bin:/bin" TFY_API_KEY
 [[ "$output" == "$work_settings"$'\nauth=env-key\ntfy=unset\nbase=unset\napi=unset\noauth=unset\nguard=unset\n<two words>' ]] ||
   fail 'Claude work launcher did not map the environment key to the gateway token'
 output="$(HOME="$env_home" PATH="$env_home/native-bin:$env_home/secret-bin:/usr/bin:/bin" "$launcher" work 'two words')"
+work_home="$env_home/.local/share/dotfiles/agents/work/claude"
+[[ "$(readlink "$work_home/skills")" == "$env_home/.claude/skills" &&
+   "$(readlink "$work_home/CLAUDE.md")" == "$env_home/.claude/CLAUDE.md" ]] ||
+  fail 'isolated work home lacks shared skills or instructions'
 [[ "$output" == "$work_settings"$'\nauth=bundle-key\ntfy=unset\nbase=unset\napi=unset\noauth=unset\nguard=unset\n<two words>' ]] ||
   fail 'Claude work launcher did not load the truefoundry bundle'
 output="$(HOME="$env_home" PATH="$env_home/native-bin:$env_home/secret-bin:/usr/bin:/bin" ANTHROPIC_AUTH_TOKEN=old \
@@ -444,6 +448,23 @@ run_agents_area "$retire_home" apply
   fail 'legacy Claude overlay link was not retired'
 [[ ! -e "$retire_home/.claude/rules/pstack-models.md" && ! -L "$retire_home/.claude/rules/pstack-models.md" ]] ||
   fail 'legacy Claude pstack rule link was not retired'
+run_agents_area "$retire_home" check
+for relative in .agents/skills/writing-for-agents/SKILL-MECHANICS.md \
+  .agents/skills/setup-domain-modeling/template/docs/adr/AGENTS.md \
+  .claude/skills/codex-subagent/SKILL.md; do
+  mkdir -p "$retire_home/${relative%/*}"
+  ln -s "$REPO_DIR/packages/common/agents/$relative" "$retire_home/$relative"
+done
+ln -s ../../.agents/skills/setup-domain-modeling "$retire_home/.claude/skills/setup-domain-modeling"
+printf 'mine\n' > "$retire_home/.claude/skills/codex-subagent/parallel-worktrees.md"
+expect_agents_failure 'obsolete skill links' "$retire_home" check
+run_agents_area "$retire_home" apply
+[[ ! -L "$retire_home/.agents/skills/writing-for-agents/SKILL-MECHANICS.md" &&
+   ! -d "$retire_home/.agents/skills/setup-domain-modeling" &&
+   ! -L "$retire_home/.claude/skills/setup-domain-modeling" &&
+   ! -L "$retire_home/.claude/skills/codex-subagent/SKILL.md" &&
+   $(< "$retire_home/.claude/skills/codex-subagent/parallel-worktrees.md") == mine ]] ||
+  fail 'retired skills did not converge safely'
 run_agents_area "$retire_home" check
 printf 'host-owned\n' > "$retire_home/.config/dotfiles/claude/settings.json"
 mkdir -p "$retire_home/.claude/rules"

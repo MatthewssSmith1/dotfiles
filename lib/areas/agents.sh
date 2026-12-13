@@ -126,7 +126,8 @@ agents_retired_skills() {
     path="$HOME/$relative"
     [[ -L "$path" ]] || continue
     validate_home_parent_chain "$path"
-    [[ "$(resolve_link "$path")" == "$DOTFILES_DIR/packages/common/agents/$relative" ]] || continue
+    [[ "$(stat -c %u -- "$path")" == "$EUID" ]] || continue
+    known_link "$path" "$DOTFILES_DIR/packages/common/agents/$relative" || continue
     found=true
     if [[ "$action" == remove ]]; then
       rm -- "$path"
@@ -182,7 +183,8 @@ preflight_agents_skill_boundaries() {
       [[ -n "$relative" ]] || continue
       if [[ -L "$entry" || -f "$entry" ]]; then
         if [[ "$entry" == "$HOME/.agents/skills/writing-for-agents/SKILL-MECHANICS.md" && -L "$entry" &&
-          "$(resolve_link "$entry")" == "$DOTFILES_DIR/packages/common/agents/${entry#"$HOME"/}" ]]; then
+          "$(stat -c %u -- "$entry")" == "$EUID" ]] &&
+          known_link "$entry" "$DOTFILES_DIR/packages/common/agents/${entry#"$HOME"/}"; then
           continue
         fi
         [[ -n "${expected_paths[$relative]+x}" ]] || die "extra file in managed skill directory: $entry"

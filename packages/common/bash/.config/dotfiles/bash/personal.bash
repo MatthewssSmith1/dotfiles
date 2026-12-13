@@ -61,14 +61,13 @@ _dotfiles_agent_prompt() {
   if [[ -n $_dotfiles_previous_precmd ]]; then "$_dotfiles_previous_precmd"; fi
 }
 
-if [[ -z ${DOTFILES_BASH_CONTROLLED_VALIDATION:-} && -f $HOME/.config/starship.toml &&
-      ( -z ${STARSHIP_CONFIG:-} || $STARSHIP_CONFIG == "$HOME/.cache/dotfiles/agent-starship.toml" ) ]]; then
-  _dotfiles_starship=$(/usr/bin/python3 -I "$_dotfiles_profiles" starship)
-  if [[ -n $_dotfiles_starship ]]; then
-    export STARSHIP_CONFIG=$_dotfiles_starship
-    _dotfiles_previous_precmd=${starship_precmd_user_func:-}
-    starship_precmd_user_func=_dotfiles_agent_prompt
+if [[ -z ${DOTFILES_BASH_CONTROLLED_VALIDATION:-} && -f $HOME/.config/starship.toml ]]; then
+  if [[ -z ${STARSHIP_CONFIG:-} || $STARSHIP_CONFIG == "$HOME/.cache/dotfiles/agent-starship.toml" ]]; then
+    _dotfiles_starship=$(/usr/bin/python3 -I "$_dotfiles_profiles" starship)
+    if [[ -n $_dotfiles_starship ]]; then export STARSHIP_CONFIG=$_dotfiles_starship; fi
   fi
+  _dotfiles_previous_precmd=${starship_precmd_user_func:-}
+  starship_precmd_user_func=_dotfiles_agent_prompt
 fi
 
 opencode() {
