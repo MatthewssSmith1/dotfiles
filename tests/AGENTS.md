@@ -14,7 +14,6 @@ Use the smallest suite that covers the change. `tests/run.sh` is the exhaustive 
 | `lib/areas/tools.sh` or mise packages               | `tests/contract_test.sh`, `tests/tools_test.sh`                             |
 | Bash area and packages                              | `tests/contract_test.sh`, `tests/shell_test.sh`                             |
 | `dotfiles-secret` helper                            | `tests/contract_test.sh`, `tests/secrets_test.sh`                           |
-| Tmux area or packages                               | `tests/contract_test.sh`, `tests/tmux_test.sh`                              |
 | Neovim area, packages, or provisioning              | `tests/contract_test.sh`, `tests/nvim_test.sh`, `tests/nvim_provision_test.sh` |
 | Agent area, packages, or skill tooling              | `tests/contract_test.sh`, `tests/agents_test.sh`                            |
 | Herdr area or package                               | `tests/contract_test.sh`, `tests/herdr_test.sh`                             |

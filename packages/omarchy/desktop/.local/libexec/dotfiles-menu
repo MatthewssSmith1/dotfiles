@@ -128,7 +128,6 @@ select_area() {
       git) name='Git' ;;
       tools) name='Tools' ;;
       bash) name='Bash' ;;
-      tmux) name='tmux' ;;
       nvim) name='Neovim' ;;
       agents) name='Agents' ;;
       herdr) name='Herdr' ;;

@@ -11,7 +11,6 @@ source "$SCRIPT_DIR/lib/lean_engine.sh"
 source "$SCRIPT_DIR/lib/areas/git.sh"
 source "$SCRIPT_DIR/lib/areas/tools.sh"
 source "$SCRIPT_DIR/lib/areas/bash.sh"
-source "$SCRIPT_DIR/lib/areas/tmux.sh"
 source "$SCRIPT_DIR/lib/areas/nvim.sh"
 source "$SCRIPT_DIR/lib/areas/agents.sh"
 source "$SCRIPT_DIR/lib/areas/herdr.sh"
@@ -147,7 +146,6 @@ select_lean_remove_areas() {
   local explicit_area_count="$1" file base area
   if ((explicit_area_count == 0)); then
     add_area tools
-    add_area tmux
     add_area agents
     add_area nvim
     add_area herdr

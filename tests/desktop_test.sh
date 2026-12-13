@@ -1279,7 +1279,7 @@ pass
 # default removal discovers desktop from state rather than inventing ownership.
 default_repo="$(copy_repo_fixture desktop-defaults)"
 cat >> "$default_repo/lib/areas/desktop.sh" <<'SCRIPT'
-for fixture_area in git tools bash tmux nvim agents herdr; do
+for fixture_area in git tools bash nvim agents herdr; do
   eval "preflight_${fixture_area}() { :; }; apply_${fixture_area}() { :; }; remove_${fixture_area}() { :; }"
 done
 SCRIPT

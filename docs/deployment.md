@@ -7,7 +7,6 @@ Dotfiles deploys explicit qualified Stow packages and never treats the repositor
 | Git                 | `common/git`                                        | `upstream/git`, `ubuntu/git`, `common/git`                         |
 | Tools               | `common/tools`, `omarchy/tools`                     | `common/tools`, `ubuntu/tools`                                     |
 | Bash                | `common/bash`                                       | `upstream/bash`, `upstream/starship`, `ubuntu/bash`, `common/bash` |
-| tmux                | validation-only                                     | `upstream/tmux`, `ubuntu/tmux`                                     |
 | Neovim              | `common/nvim`; native default independent          | `ubuntu/nvim`, `common/nvim`; mise runtime                        |
 | Agents              | `common/agents` (skills, bridges, Claude overlay/launcher) | `common/agents` (skills, bridges, Claude overlay/launcher)       |
 | Herdr               | validation-only                                     | `ubuntu/herdr`                                                     |
@@ -47,7 +46,7 @@ Its generated package XCompose fragment provides managed aliases; a guarded incl
 
 The desktop package links the bundled-theme filter selector and guards the managed theme, shortcut, and Windows-removal rows in the regular Omarchy menu extension. Anchored insertion preserves unrelated top-level, object-valued JSONC entries, including multiline partial overrides, submenus, providers, and target links; wrapped `items` form is deliberately refused. Apply alone may expand older valid area state to register missing attachments. Check/remove refuse incomplete attachment state. Menu file watching normally makes refresh unnecessary. Background double-right-click remains native and unfiltered; hidden themes stay installed and directly selectable. The filter's private `omarchy-menu-images` adapter restores the real Omarchy root only for native image-selector IPC.
 
-The desktop lifecycle deploys and checks repository state but does not activate shortcut runtime changes. `dotfiles-shortcuts manage` performs interactive CRUD, `dotfiles-shortcuts edit-manifest` opens the canonical manifest, and `dotfiles-shortcuts sync` explicitly regenerates, applies, and reloads XCompose/menu state. CRUD changes the repository manifest and generated artifacts so normal review and commits preserve it. tmux and Herdr are validation-only. Modified links or attachments refuse removal. Removal preserves application data, caches, sessions, credentials, and all Neovim runtime roots.
+The desktop lifecycle deploys and checks repository state but does not activate shortcut runtime changes. `dotfiles-shortcuts manage` performs interactive CRUD, `dotfiles-shortcuts edit-manifest` opens the canonical manifest, and `dotfiles-shortcuts sync` explicitly regenerates, applies, and reloads XCompose/menu state. CRUD changes the repository manifest and generated artifacts so normal review and commits preserve it. Herdr is validation-only. Modified links or attachments refuse removal. Removal preserves application data, caches, sessions, credentials, and all Neovim runtime roots.
 
 ## Network Boundaries
 
@@ -68,7 +67,7 @@ exception](environments/omarchy.md#windows-vm-launcher).
 | `dotfiles-omarchy-prune`               | No fetch; privileged local package mutation      |
 | `dotfiles-amdgpu-ips`                   | No fetch; explicit privileged boot configuration |
 | `dotfiles-polkit-fingerprint`           | No fetch; explicit privileged PAM configuration  |
-| Shell, tmux startup                    | Offline                                          |
+| Shell startup                    | Offline                                          |
 | Personal Neovim startup                | Normal LazyVim dependency management may fetch  |
 | Herdr runtime manifest refresh         | Explicitly allowed for agent detection           |
 | OpenCode personal startup              | May fetch its pinned npm plugin when uncached    |

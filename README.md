@@ -14,7 +14,7 @@ Omarchy is the reference Linux environment; Ubuntu reproduces its pinned, review
 
 ## Areas
 
-Eight areas are ready by default: `git`, `tools`, `bash`, `tmux`, `nvim`, `agents`, `herdr`, `desktop`. `opencode` is optional and explicitly deploys parallel work/personal configuration. `desktop` is native ownership (natural touchpad scrolling, shell idle thresholds, generated Compose aliases, and a shortcut manager/menu) and validation-only on Ubuntu.
+Seven areas are ready by default: `git`, `tools`, `bash`, `nvim`, `agents`, `herdr`, `desktop`. `opencode` is optional and explicitly deploys parallel work/personal configuration. `desktop` is native ownership (natural touchpad scrolling, shell idle thresholds, generated Compose aliases, and a shortcut manager/menu) and validation-only on Ubuntu.
 
 Omarchy desktop also owns a [guarded Windows VM launcher](docs/environments/omarchy.md#windows-vm-launcher)
 and its desktop entry, not VM data or credentials. Deployment never operates the
@@ -58,6 +58,6 @@ Lifecycle logs use terminal-theme colors: cyan information, green success, yello
 - [Deployment](docs/deployment.md) — packages, command contract, network/state
 - [Upstream](docs/upstream.md) — pinned sources and synchronization
 - Environments: [Omarchy](docs/environments/omarchy.md), [Ubuntu](docs/environments/ubuntu.md), [Windows Terminal](docs/environments/windows-terminal.md)
-- Tool contracts: [Git](docs/tools/git.md), [GitHub Access](docs/tools/github-access.md), [Shell](docs/tools/shell.md), [tmux](docs/tools/tmux.md), [Neovim](docs/tools/neovim.md), [Agents](docs/tools/agents.md), [Herdr](docs/tools/herdr.md), [OpenCode](docs/tools/opencode.md)
+- Tool contracts: [Git](docs/tools/git.md), [GitHub Access](docs/tools/github-access.md), [Shell](docs/tools/shell.md), [Neovim](docs/tools/neovim.md), [Agents](docs/tools/agents.md), [Herdr](docs/tools/herdr.md), [OpenCode](docs/tools/opencode.md)
 - Testing: [tests/AGENTS.md](tests/AGENTS.md)
 - [Deferred work](docs/deferred.md)

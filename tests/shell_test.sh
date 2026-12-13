@@ -114,12 +114,12 @@ done
 [[ "$(grep -cF '# >>> dotfiles managed bash >>>' "$home/.bashrc")" == 1 ]] || fail 'managed Bash source block is not singular'
 : > "$home/trace"; : > "$home/init-trace"
 HOME="$home" PATH="$PATH" TERM=xterm INIT_TRACE="$home/init-trace" DOTFILES_BASH_TRACE="$home/trace" \
-  MISE_OFFLINE=1 bash --noprofile --norc -i -c 'source "$HOME/.bashrc"; source "$HOME/.bashrc"; declare -F tdl host_local_function >/dev/null && alias dot ts mr' \
+  MISE_OFFLINE=1 bash --noprofile --norc -i -c 'source "$HOME/.bashrc"; source "$HOME/.bashrc"; declare -F host_local_function >/dev/null && alias dot ts mr' \
   > "$home/stdout" 2> "$home/stderr"
 assert_contains "$(< "$home/stdout")" "alias dot='dotfiles'"
 assert_contains "$(< "$home/stdout")" "alias ts='tailscale'"
 assert_contains "$(< "$home/stdout")" "alias mr='mise run'"
-expected_trace=$'ubuntu\nenvironment\nupstream-shell\nupstream-aliases\nupstream-tmux\nmise\nstarship\nzoxide\nfzf\ninputrc\nworktrunk\npersonal\nhost-local'
+expected_trace=$'ubuntu\nenvironment\nupstream-shell\nupstream-aliases\nmise\nstarship\nzoxide\nfzf\ninputrc\nworktrunk\npersonal\nhost-local'
 [[ "$(< "$home/trace")" == "$expected_trace" ]] || {
   TEST_OUTPUT="$(< "$home/trace")"
   fail 'Ubuntu Bash load order or exactly-once guard changed'

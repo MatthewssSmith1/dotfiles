@@ -16,7 +16,6 @@ readonly PKGS_REPOSITORY='https://github.com/omacom-io/omarchy-pkgs'
 # id|source path|snapshot path|destination root|destination path
 readonly OMARCHY_FILES=(
   'omarchy-git-config|config/git/config|packages/upstream/git/.config/git/config|home|.config/git/config'
-  'omarchy-tmux-config|config/tmux/tmux.conf|packages/upstream/tmux/.config/dotfiles/upstream/tmux/tmux.conf|home|.config/dotfiles/upstream/tmux/tmux.conf'
   'omarchy-starship-config|config/starship.toml|packages/upstream/starship/.config/starship.toml|home|.config/starship.toml'
   'omarchy-herdr-config|config/herdr/config.toml|packages/upstream/reference/omarchy/config/herdr/config.toml|reference|-'
   'omarchy-themed-neovim-template|default/themed/neovim.lua.tpl|packages/upstream/reference/omarchy/default/themed/neovim.lua.tpl|reference|-'
@@ -34,7 +33,6 @@ readonly OMARCHY_TREE_SNAPSHOT_PREFIX='packages/upstream/reference/omarchy/defau
 readonly OMARCHY_BASH_DEPLOYABLE_FILES=(
   'omarchy-bash-deployable-shell|omarchy-bash-shell|default/bash/shell|packages/upstream/bash/.config/dotfiles/upstream/bash/shell|.config/dotfiles/upstream/bash/shell|none'
   'omarchy-bash-deployable-aliases|omarchy-bash-aliases|default/bash/aliases|packages/upstream/bash/.config/dotfiles/upstream/bash/aliases|.config/dotfiles/upstream/bash/aliases|ubuntu-bash-portability-policy'
-  'omarchy-bash-deployable-fns-tmux|omarchy-bash-fns-tmux|default/bash/fns/tmux|packages/upstream/bash/.config/dotfiles/upstream/bash/fns/tmux|.config/dotfiles/upstream/bash/fns/tmux|ubuntu-bash-portability-policy'
   'omarchy-bash-deployable-inputrc|omarchy-bash-inputrc|default/bash/inputrc|packages/upstream/bash/.config/dotfiles/upstream/bash/inputrc|.config/dotfiles/upstream/bash/inputrc|none'
 )
 

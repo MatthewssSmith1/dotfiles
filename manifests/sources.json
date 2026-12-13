@@ -22,24 +22,6 @@
       "transform": "none"
     },
     {
-      "id": "omarchy-tmux-config",
-      "repository": "https://github.com/basecamp/omarchy",
-      "release": "v4.0.4",
-      "commit": "c668141e9c42b13c80c9ca4ea108e11708c5e8a5",
-      "source": {
-        "path": "config/tmux/tmux.conf",
-        "blob": "d73c42ea4efe4379ea1051a0eefbe5ef2cdb2e57",
-        "mode": "100644"
-      },
-      "snapshot": "packages/upstream/tmux/.config/dotfiles/upstream/tmux/tmux.conf",
-      "destination": {
-        "root": "home",
-        "path": ".config/dotfiles/upstream/tmux/tmux.conf",
-        "mode": "100644"
-      },
-      "transform": "none"
-    },
-    {
       "id": "omarchy-starship-config",
       "repository": "https://github.com/basecamp/omarchy",
       "release": "v4.0.4",
@@ -346,22 +328,6 @@
       "transform": "none"
     },
     {
-      "id": "omarchy-bash-fns-tmux",
-      "repository": "https://github.com/basecamp/omarchy",
-      "release": "v4.0.4",
-      "commit": "c668141e9c42b13c80c9ca4ea108e11708c5e8a5",
-      "source": {
-        "path": "default/bash/fns/tmux",
-        "blob": "de62c625cbe256cbdc4caa517af47f1e9848d9cf",
-        "mode": "100644"
-      },
-      "snapshot": "packages/upstream/reference/omarchy/default/bash/fns/tmux",
-      "destination": {
-        "root": "reference"
-      },
-      "transform": "none"
-    },
-    {
       "id": "omarchy-bash-fns-worktrees",
       "repository": "https://github.com/basecamp/omarchy",
       "release": "v4.0.4",
@@ -493,28 +459,7 @@
       },
       "transform": {
         "type": "ubuntu-bash-portability-policy",
-        "output_blob": "6fa1d09f74f58dbca4882e583eb750efa565c42d"
-      }
-    },
-    {
-      "id": "omarchy-bash-deployable-fns-tmux",
-      "repository": "https://github.com/basecamp/omarchy",
-      "release": "v4.0.4",
-      "commit": "c668141e9c42b13c80c9ca4ea108e11708c5e8a5",
-      "source": {
-        "path": "default/bash/fns/tmux",
-        "blob": "de62c625cbe256cbdc4caa517af47f1e9848d9cf",
-        "mode": "100644"
-      },
-      "snapshot": "packages/upstream/bash/.config/dotfiles/upstream/bash/fns/tmux",
-      "destination": {
-        "root": "home",
-        "path": ".config/dotfiles/upstream/bash/fns/tmux",
-        "mode": "100644"
-      },
-      "transform": {
-        "type": "ubuntu-bash-portability-policy",
-        "output_blob": "0144f2ebba7143ac1c1eab277c0fc0443331b3ce"
+        "output_blob": "157bbeaa3a9eb6d1cb6bee283b50df86b027cf4e"
       }
     },
     {

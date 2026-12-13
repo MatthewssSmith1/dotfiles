@@ -27,7 +27,6 @@ readonly TEST_FILES=(
   "$TEST_DIR/github_auth_test.sh"
   "$TEST_DIR/tools_test.sh"
   "$TEST_DIR/shell_test.sh"
-  "$TEST_DIR/tmux_test.sh"
   "$TEST_DIR/nvim_test.sh"
   "$TEST_DIR/nvim_provision_test.sh"
   "$TEST_DIR/nvim_launcher_test.sh"

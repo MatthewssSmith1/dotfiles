@@ -152,7 +152,6 @@ If an Omarchy refresh replaces `~/.XCompose`, reapplying the desktop area restor
 
 First adoption requires separate explicit confirmation before the single-file native reset `omarchy refresh config hypr/input.lua`, followed by `dotfiles.sh apply desktop`. Do not substitute the broader Hyprland refresh. Omarchy creates `~/.config/omarchy/extensions/omarchy-menu.jsonc` as a regular stock template. Dotfiles keeps it regular, inserts one marked block after the opening `{`, and preserves compatible unrelated entries byte for byte, including multiline objects, partial overrides, submenus, providers, and target links. If refresh removes the markers, check reports drift; deliberate apply re-adopts the refreshed compatible baseline. Conflicting unmanaged routes, malformed or wrapped `items` objects, ambiguous anchors, and unsafe paths are refused.
 
-For tmux, the native `~/.config/tmux/tmux.conf` remains the regular Omarchy-owned baseline. The validation-only area checks exact package identity, runtime output, stock bytes, safe owner/mode, key prefixes, terminal, and parsing without writing files or state.
 
 ## Windows VM Launcher
 
@@ -225,4 +224,3 @@ Native Omarchy self-updates while Ubuntu retains reviewed snapshots for applicab
 
 ## Validation
 
-Native-profile validation was performed live on this machine before the v4 vertical conversions. Current tmux acceptance is the focused validation-only suite plus a real installed parser when tmux 3.5 or newer is available.

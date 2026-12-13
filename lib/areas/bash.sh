@@ -38,7 +38,6 @@ validate_bash_closure() {
       .config/dotfiles/bash/init.bash
       .config/dotfiles/bash/ubuntu.bash
       .config/dotfiles/upstream/bash/aliases
-      .config/dotfiles/upstream/bash/fns/tmux
       .config/dotfiles/upstream/bash/inputrc
       .config/dotfiles/upstream/bash/shell
       .config/mise/conf.d/40-dotfiles-bash-ubuntu.toml

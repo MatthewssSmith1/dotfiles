@@ -8,7 +8,6 @@ Ubuntu 24.04 and newer, including remote VPSs and WSL Ubuntu, uses the `ubuntu` 
 
 Dotfiles keeps `.bashrc` host-owned and appends one exact managed source block. It does not modify login files. When the account login shell is Bash, the host must provide `~/.profile`, `~/.bash_profile`, or `~/.bash_login`; the recommended host-owned `~/.profile` sources `~/.bashrc`. Preflight reports a missing login file but never creates one. Removal deletes only the managed block and links. The desktop area is validation-only and never reproduces or writes Omarchy desktop configuration. See [Shell](../tools/shell.md).
 
-The tmux area uses `~/.config/tmux/tmux.conf` as an XDG dispatcher and keeps the byte-identical Omarchy baseline private at `~/.config/dotfiles/upstream/tmux/tmux.conf`. The Ubuntu adapter replaces only the Omarchy-specific help command with a portable static popup. The package-only area writes no ownership state.
 
 ## Profile Mapping
 
@@ -29,11 +28,10 @@ For areas other than Neovim, review and run the printed manual package or mise g
 ./dotfiles.sh check
 ```
 
-Ubuntu accepts package-owned `/usr/bin/tmux` at version 3.5 or newer. Otherwise install `aqua:tmux/tmux-builds@3.7c` manually; dotfiles does not fetch it. See [tmux](../tools/tmux.md).
 
 ## Network Expectations
 
-Network behavior is defined by the canonical [operation matrix](../deployment.md#network-boundaries). Shell and tmux startup remain offline. `apply nvim` provisions the shared personal editor, initially using mise Neovim 0.12.4; ordinary LazyVim startup may manage plugins and tools. Other mise fallbacks remain manual. Herdr may refresh its agent-detection manifest during application runtime while keeping version checks disabled.
+Network behavior is defined by the canonical [operation matrix](../deployment.md#network-boundaries). Shell startup remain offline. `apply nvim` provisions the shared personal editor, initially using mise Neovim 0.12.4; ordinary LazyVim startup may manage plugins and tools. Other mise fallbacks remain manual. Herdr may refresh its agent-detection manifest during application runtime while keeping version checks disabled.
 
 Managed Bash startup is always offline. Dotfiles never changes the login shell.
 
@@ -83,3 +81,7 @@ Acceptance covered:
 Ubuntu's AppArmor 4 policy had `kernel.apparmor_restrict_unprivileged_userns=1`, so the denied-network validation sandboxes required a persistent executable-scoped profile for `/usr/bin/unshare` with `flags=(unconfined) { userns, }`. This is narrower than disabling the kernel restriction globally, but applies to every caller of that executable rather than only this repository or account.
 
 This native VPS acceptance is distinct from native Omarchy validation. It does not cover graphical applications, Wayland clipboard integration, local font rendering, terminal-client key translation, or native Omarchy package and refresh behavior. Native Omarchy acceptance is recorded separately in [Omarchy](omarchy.md).
+
+## Retired multiplexer links
+
+After pulling on an older Ubuntu host, run `scripts/retire-ubuntu-tmux` from the original checkout, then apply Bash. Only exact former links are unlinked; keep its output to restore links if returning to the old revision. Packages and real files are preserved. Herdr is the sole managed multiplexer.

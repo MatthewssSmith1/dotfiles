@@ -17,7 +17,7 @@ Use a throwaway directory under `/tmp` for research and downloads. Research and 
 ## 2. Review source scope and portability
 
 - Diff core and package commits independently. Review every tracked source path, overlay inventory change, PKGBUILD append, and starter change.
-- The v4 contract records machine-verifiable provenance for Herdr config, selected Herdr Bash helpers, tmux, Starship, Bash sources, Git baseline, and the Tokyo Night palette/template. Source paths in the manifest must identify immutable Git blobs even when live-host inspection begins under `/usr/share/omarchy`.
+- The v4 contract records machine-verifiable provenance for Herdr config, selected Herdr Bash helpers, Starship, Bash sources, Git baseline, and the Tokyo Night palette/template. Source paths in the manifest must identify immutable Git blobs even when live-host inspection begins under `/usr/share/omarchy`.
 - Baseline/reference snapshots remain byte-exact. Ubuntu payload adapters may select or curate reviewed helpers. Do not import an evident upstream defect, a desktop-only command, or an Omarchy-only dependency into the portable Ubuntu payload merely because it appears in the baseline.
 - Preserve repository-owned framework markers such as `.stow-local-ignore` and `.empty-package` through generated tree replacement.
 
@@ -68,7 +68,6 @@ tests/contract_test.sh
 tests/shell_test.sh
 tests/git_test.sh
 tests/herdr_test.sh
-tests/tmux_test.sh
 tests/nvim_test.sh
 ```
 

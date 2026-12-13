@@ -23,7 +23,6 @@ readonly BASH_PAYLOAD_ROOT='packages/upstream/bash/.config/dotfiles/upstream/bas
 readonly BASH_MAPPINGS=(
   'shell|shell|none'
   'aliases|aliases|ubuntu-bash-portability-policy'
-  'fns/tmux|fns/tmux|ubuntu-bash-portability-policy'
   'inputrc|inputrc|none'
 )
 readonly LOCK_SOURCE="$REPO_DIR/packages/upstream/nvim/.config/nvim/lazy-lock.json"
@@ -118,7 +117,6 @@ make_repositories() {
   git init --quiet "$PKGS_REPO"
 
   write_file "$OMARCHY_REPO/config/git/config" $'[fixture]\n\tsource = omarchy\n'
-  write_file "$OMARCHY_REPO/config/tmux/tmux.conf" $'set -g status off\n'
   write_file "$OMARCHY_REPO/config/starship.toml" $'format = "$directory"\n'
   write_file "$OMARCHY_REPO/config/herdr/config.toml" $'[keys]\nprefix = "ctrl+space"\n'
   write_file "$OMARCHY_REPO/default/themed/neovim.lua.tpl" $'return { accent = "{{ accent }}" }\n'
@@ -131,7 +129,6 @@ make_repositories() {
   write_file "$OMARCHY_REPO/themes/hidden-fixture/colors.toml" $'accent = "#000000"\n'
   write_file "$OMARCHY_REPO/default/bash/shell" $'shopt -s histappend\n'
   write_file "$OMARCHY_REPO/default/bash/aliases" $'alias a=\'omarchy-agent --inline\'\nalias g=git\n'
-  write_file "$OMARCHY_REPO/default/bash/fns/tmux" $'tdl() {\n  tmux select-pane -t "$opencode_pane"\n}\n\n# Create a Tmux Dev Square layout with editor, diff watch, terminal, and opencode\ntds() { hunk diff --watch; }\n\n# Create multiple tdl windows with one per subdirectory in the current directory\ntdlm() { :; }\n'
   write_file "$OMARCHY_REPO/default/bash/inputrc" $'set completion-ignore-case on\n'
   write_file "$OMARCHY_REPO/default/bash/env" $'export FIXTURE_ENV=1\n'
   write_file "$OMARCHY_REPO/default/bash/bin/fixture-tool" $'#!/usr/bin/env bash\nprintf "fixture\\n"\n' 0755
@@ -318,9 +315,6 @@ for mapping in "${BASH_MAPPINGS[@]}"; do
 done
 grep -qF 'alias a=' "$moved_checkout/$BASH_REFERENCE_ROOT/aliases" || fail 'exact Bash reference lost the Omarchy-only alias'
 ! grep -qF 'alias a=' "$moved_checkout/$BASH_PAYLOAD_ROOT/aliases" || fail 'Ubuntu Bash payload imported the Omarchy-only alias'
-grep -qF 'tmux select-pane -t "$opencode_pane"' "$moved_checkout/$BASH_REFERENCE_ROOT/fns/tmux" || fail 'exact Bash reference lost the upstream focus defect'
-grep -qF 'tmux select-pane -t "$editor_pane"' "$moved_checkout/$BASH_PAYLOAD_ROOT/fns/tmux" || fail 'Ubuntu Bash payload did not curate the focus defect'
-! grep -qF 'hunk diff --watch' "$moved_checkout/$BASH_PAYLOAD_ROOT/fns/tmux" || fail 'Ubuntu Bash payload imported the desktop-only square helper'
 jq -e '
   [
     .sources[] |
@@ -330,11 +324,10 @@ jq -e '
   ] == [
     ["default/bash/shell", ".config/dotfiles/upstream/bash/shell", "none"],
     ["default/bash/aliases", ".config/dotfiles/upstream/bash/aliases", "ubuntu-bash-portability-policy"],
-    ["default/bash/fns/tmux", ".config/dotfiles/upstream/bash/fns/tmux", "ubuntu-bash-portability-policy"],
     ["default/bash/inputrc", ".config/dotfiles/upstream/bash/inputrc", "none"]
   ]
 ' "$moved_checkout/manifests/sources.json" >/dev/null || \
-  fail 'deployable Bash manifest inventory is not the selected four-source mapping'
+  fail 'deployable Bash manifest inventory is not the selected three-source mapping'
 for excluded in completions envs functions init rc fns/compression fns/drives \
   fns/ssh-port-forwarding fns/transcoding fns/worktrees; do
   [[ ! -e "$moved_checkout/$BASH_PAYLOAD_ROOT/$excluded" && \
@@ -600,10 +593,6 @@ for selected in shell inputrc; do
 done
 ! grep -qF 'alias a=' "$HAPPY/packages/upstream/bash/.config/dotfiles/upstream/bash/aliases" || \
   fail 'sync imported an Omarchy-only alias into the Ubuntu payload'
-grep -qF 'tmux select-pane -t "$editor_pane"' "$HAPPY/packages/upstream/bash/.config/dotfiles/upstream/bash/fns/tmux" || \
-  fail 'sync did not repair the upstream tmux helper focus target'
-! grep -qF 'hunk diff --watch' "$HAPPY/packages/upstream/bash/.config/dotfiles/upstream/bash/fns/tmux" || \
-  fail 'sync imported the desktop-only tmux square helper'
 for excluded in env bin/fixture-tool; do
   [[ ! -e "$HAPPY/packages/upstream/bash/.config/dotfiles/upstream/bash/$excluded" ]] || \
     fail "sync materialized excluded Bash payload: $excluded"
@@ -617,7 +606,6 @@ jq -e --arg commit "$OMARCHY_COMMIT" '
   ] == [
     [$commit, "default/bash/shell", ".config/dotfiles/upstream/bash/shell", "none"],
     [$commit, "default/bash/aliases", ".config/dotfiles/upstream/bash/aliases", "ubuntu-bash-portability-policy"],
-    [$commit, "default/bash/fns/tmux", ".config/dotfiles/upstream/bash/fns/tmux", "ubuntu-bash-portability-policy"],
     [$commit, "default/bash/inputrc", ".config/dotfiles/upstream/bash/inputrc", "none"]
   ]
 ' "$HAPPY/manifests/sources.json" >/dev/null || fail 'sync generated the wrong Bash payload provenance'
@@ -644,15 +632,15 @@ expect_command_failure 'unreachable commit' 'unable to fetch commit' \
   sync_checkout "$UNREACHABLE" "$TEMP_ROOT/unreachable.json"
 
 write_file "$OMARCHY_REPO/config/git/config" $'[fixture]\n\tsource = later\n'
-rm -- "$OMARCHY_REPO/config/tmux/tmux.conf"
+rm -- "$OMARCHY_REPO/config/starship.toml"
 MISSING_COMMIT="$(commit_repo "$OMARCHY_REPO" 'missing required path')"
 MISSING="$TEMP_ROOT/missing-path"
 cp -a "$BASE" "$MISSING"
 write_proposal "$TEMP_ROOT/missing-path.json" "$MISSING_COMMIT"
-expect_command_failure 'missing source path' "missing source path in pin 'omarchy': config/tmux/tmux.conf" \
+expect_command_failure 'missing source path' "missing source path in pin 'omarchy': config/starship.toml" \
   sync_checkout "$MISSING" "$TEMP_ROOT/missing-path.json"
 
-ln -s target "$OMARCHY_REPO/config/tmux/tmux.conf"
+ln -s target "$OMARCHY_REPO/config/starship.toml"
 SYMLINK_COMMIT="$(commit_repo "$OMARCHY_REPO" 'symlink required path')"
 SYMLINK="$TEMP_ROOT/symlink"
 cp -a "$BASE" "$SYMLINK"

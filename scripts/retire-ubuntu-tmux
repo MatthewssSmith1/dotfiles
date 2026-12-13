@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# One-time cleanup after updating an existing Ubuntu checkout.
+set -euo pipefail
+root="$(cd -- "$(dirname -- "$0")/.." && pwd -P)"
+for item in \
+  ubuntu/tmux/.config/tmux/tmux.conf \
+  ubuntu/tmux/.config/dotfiles/tmux/{ubuntu.conf,keybindings.txt} \
+  ubuntu/tmux/.config/mise/conf.d/50-dotfiles-tmux-ubuntu.toml \
+  upstream/tmux/.config/dotfiles/upstream/tmux/tmux.conf \
+  upstream/bash/.config/dotfiles/upstream/bash/fns/tmux; do
+  path="$HOME/${item#*/*/}"
+  [[ -L "$path" ]] || continue
+  [[ "$(realpath -m -- "${path%/*}")" == "${path%/*}" ]] || continue
+  source="$root/packages/$item"
+  target="$(readlink -- "$path")"
+  if [[ "$target" == "$source" || "$target" == "$(realpath -ms --relative-to="${path%/*}" "$source")" ]]; then
+    printf 'Retiring %s -> %s\n' "$path" "$target"
+    unlink -- "$path"
+  fi
+done

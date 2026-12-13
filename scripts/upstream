@@ -256,6 +256,7 @@ enumerate_scope() {
   [[ -n "$rows" ]] || die "missing source path in pin 'omarchy': $OMARCHY_TREE_PREFIX"
   while IFS=$'\t' read -r mode blob path; do
     relative="${path#"$OMARCHY_TREE_PREFIX/"}"
+    [[ "$relative" != fns/tmux ]] || continue
     add_record "$OMARCHY_TREE_ID_PREFIX-$(slug_from_path "$relative")" omarchy \
       "$path" "$blob" "$mode" "$OMARCHY_TREE_SNAPSHOT_PREFIX/$relative" reference '-'
   done <<< "$rows"
@@ -474,29 +475,14 @@ extract_records() {
 }
 
 apply_ubuntu_bash_portability_policy() {
-  local path="$1" source="$2" line skipping=false
+  local path="$1" source="$2" line
 
   while IFS= read -r line || [[ -n "$line" ]]; do
     if [[ "$path" == default/bash/aliases && \
       "$line" == alias\ a=*omarchy-agent\ --inline* ]]; then
       continue
     fi
-    if [[ "$path" == default/bash/fns/tmux ]]; then
-      if [[ "$line" == '# Create a Tmux Dev Square layout with editor, diff watch, terminal, and opencode' ]]; then
-        skipping=true
-        continue
-      fi
-      if [[ "$skipping" == true ]]; then
-        if [[ "$line" == '# Create multiple tdl windows with one per subdirectory in the current directory' ]]; then
-          skipping=false
-        else
-          continue
-        fi
-      fi
-      if [[ "$line" == '  tmux select-pane -t "$opencode_pane"' ]]; then
-        line='  tmux select-pane -t "$editor_pane"'
-      fi
-    fi
+    [[ "$line" != alias\ *tmux\ * && "$line" != alias\ *tdl\ * ]] || continue
     printf '%s\n' "$line"
   done < "$source"
 }

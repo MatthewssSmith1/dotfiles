@@ -12,8 +12,6 @@ _dotfiles_bash_trace upstream-shell
 source "$_dotfiles_bash_upstream/shell"
 _dotfiles_bash_trace upstream-aliases
 source "$_dotfiles_bash_upstream/aliases"
-_dotfiles_bash_trace upstream-tmux
-source "$_dotfiles_bash_upstream/fns/tmux"
 _dotfiles_bash_herdr="$HOME/.config/dotfiles/bash/fns/herdr"
 [[ ! -r "$_dotfiles_bash_herdr" ]] || source "$_dotfiles_bash_herdr"
 source "$_dotfiles_bash_root_dir/init.bash"

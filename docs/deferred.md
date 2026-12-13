@@ -10,12 +10,11 @@ These improvements are intentionally outside the initial Omarchy alignment. This
 
 Extend Omarchy's coordinated visual language to portable development tools so the same named theme produces a recognizably consistent terminal experience on Omarchy and Ubuntu systems.
 
-The selected Omarchy baseline does not dynamically apply every selected palette to tmux or Starship. Coordinating those tools is a personal extension, not a claim about current upstream behavior.
+The selected Omarchy baseline does not dynamically apply every selected palette to Starship. Coordinating those tools is a personal extension, not a claim about current upstream behavior.
 
 ### Targets
 
 - Neovim
-- tmux
 - Starship
 - fzf
 - Lazygit
@@ -48,7 +47,6 @@ A future portable selector could choose from the synchronized catalog and invoke
 Possible adapter responsibilities are:
 
 - Neovim selects the corresponding LazyVim colorscheme specification.
-- tmux derives status, border, message, and mode colors without changing the interaction model.
 - Starship derives colors without changing prompt structure or symbols.
 - fzf derives foreground, background, selection, border, and highlight colors.
 - Lazygit derives its UI palette without changing Git behavior or keybindings.
@@ -57,7 +55,7 @@ A future implementation could update running applications where reload behavior 
 
 ### Desired Outcome
 
-Selecting the same theme on an Omarchy desktop and an Ubuntu VPS should yield a consistent Neovim, tmux, Starship, fzf, and Lazygit experience while Omarchy continues to control its own system theme integrations.
+Selecting the same theme on an Omarchy desktop and an Ubuntu VPS should yield a consistent Neovim, Starship, fzf, and Lazygit experience while Omarchy continues to control its own system theme integrations.
 
 ## Fuller Windows Terminal Integration
 

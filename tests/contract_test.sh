@@ -6,9 +6,6 @@ set -Eeuo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/lib/harness.sh"
 
-readonly TMUX_BASELINE="$REPO_DIR/packages/upstream/tmux/.config/dotfiles/upstream/tmux/tmux.conf"
-readonly TMUX_DISPATCHER="$REPO_DIR/packages/ubuntu/tmux/.config/tmux/tmux.conf"
-readonly TMUX_ADAPTER="$REPO_DIR/packages/ubuntu/tmux/.config/dotfiles/tmux/ubuntu.conf"
 readonly OMARCHY_PRUNE="$REPO_DIR/packages/omarchy/tools/.local/bin/dotfiles-omarchy-prune"
 readonly AMDGPU_IPS="$REPO_DIR/packages/omarchy/tools/.local/bin/dotfiles-amdgpu-ips"
 readonly POLKIT_FINGERPRINT="$REPO_DIR/packages/omarchy/tools/.local/bin/dotfiles-polkit-fingerprint"
@@ -29,7 +26,6 @@ readonly DOTFILES_SOURCES=(
   "$REPO_DIR/lib/areas/git.sh"
   "$REPO_DIR/lib/areas/tools.sh"
   "$REPO_DIR/lib/areas/bash.sh"
-  "$REPO_DIR/lib/areas/tmux.sh"
   "$REPO_DIR/lib/areas/nvim.sh"
   "$REPO_DIR/lib/nvim-provision.sh"
   "$REPO_DIR/lib/areas/agents.sh"
@@ -66,10 +62,10 @@ pass
 profile_names="$(printf '%s\n' "$REPO_DIR"/profiles/*.conf | xargs -n1 basename | LC_ALL=C sort | tr '\n' ' ')"
 [[ "$profile_names" == 'omarchy.conf ubuntu.conf ' ]] || fail "unexpected production profiles: $profile_names"
 for profile in omarchy ubuntu; do
-  [[ "$(grep -cve '^#' -e '^$' "$REPO_DIR/profiles/$profile.conf")" == 9 ]] || \
-    fail "profile $profile does not list exactly nine entries"
+  [[ "$(grep -cve '^#' -e '^$' "$REPO_DIR/profiles/$profile.conf")" == 8 ]] || \
+    fail "profile $profile does not list exactly eight entries"
 done
-[[ "$(grep -hE '^[a-z0-9-]+[[:space:]]+validation-only$' "$REPO_DIR"/profiles/*.conf | sort)" == $'desktop validation-only\nherdr validation-only\ntmux validation-only' ]] ||
+[[ "$(grep -hE '^[a-z0-9-]+[[:space:]]+validation-only$' "$REPO_DIR"/profiles/*.conf | sort)" == $'desktop validation-only\nherdr validation-only' ]] ||
   fail 'profile validation-only entries are not exact'
 pass
 
@@ -403,28 +399,7 @@ pass
 "$REPO_DIR/scripts/upstream" verify >/dev/null || fail 'pinned upstream snapshots drifted from the source manifest'
 pass
 
-# tmux is native validation-only and an Ubuntu package-only baseline plus a
-# small portable help adapter. Retired plugin/parser machinery is absent.
-for file in "$TMUX_BASELINE" "$TMUX_DISPATCHER" "$TMUX_ADAPTER"; do
-  [[ -f "$file" && ! -L "$file" ]] || fail "tmux contract file is missing or unsafe: $file"
-done
-grep -qxF 'tmux validation-only' "$REPO_DIR/profiles/omarchy.conf" || fail 'native tmux is not validation-only'
-grep -qxF 'tmux upstream/tmux,ubuntu/tmux' "$REPO_DIR/profiles/ubuntu.conf" || fail 'Ubuntu tmux closure is not final'
-grep -qxF 'area|tmux|ready' "$REPO_DIR/manifests/areas.tsv" ||
-  fail 'tmux is absent from lean dispatch'
-grep -Fq 'set -g prefix C-Space' "$TMUX_BASELINE" || fail 'relocated tmux baseline lost its primary prefix'
-grep -Fq 'set -g prefix2 C-b' "$TMUX_BASELINE" || fail 'relocated tmux baseline lost its fallback prefix'
-grep -Fq 'set -g mouse on' "$TMUX_BASELINE" || fail 'relocated tmux baseline lost mouse support'
-grep -Fq 'set -g default-terminal "tmux-256color"' "$TMUX_BASELINE" || fail 'relocated tmux baseline lost tmux-256color'
-grep -Fq 'source-file ~/.config/dotfiles/upstream/tmux/tmux.conf' "$TMUX_DISPATCHER" || \
-  fail 'tmux dispatcher does not load the private upstream baseline first'
-grep -Fq 'source-file ~/.config/dotfiles/tmux/ubuntu.conf' "$TMUX_DISPATCHER" || fail 'tmux dispatcher does not load the Ubuntu adapter'
-grep -Fq 'display-popup' "$TMUX_ADAPTER" || fail 'tmux adapter lost its portable popup'
-grep -Fq 'keybindings.txt' "$TMUX_ADAPTER" || fail 'tmux adapter lost static help'
-! grep -Fq 'omarchy-menu-tmux-keybindings' "$TMUX_ADAPTER" || fail 'tmux adapter invokes an Omarchy-only command'
-grep -qxF '"aqua:tmux/tmux-builds" = "3.7c"' \
-  "$REPO_DIR/packages/ubuntu/tmux/.config/mise/conf.d/50-dotfiles-tmux-ubuntu.toml" || fail 'tmux selector is not exact'
-for path in .tmux.conf packages/common/tmux packages/generic/tmux manifests/tmux-plugins.lock.json \
+for path in lib/areas/tmux.sh packages/ubuntu/tmux packages/upstream/tmux .tmux.conf packages/common/tmux packages/generic/tmux manifests/tmux-plugins.lock.json \
   manifests/tmux-parser-fixtures.lock.json scripts/tmux-parser-fixtures tests/tmux_parser_gate.sh \
   schemas/tmux-plugin-lock.schema.json schemas/tmux-plugin-receipt.schema.json schemas/tmux-parser-fixture-lock.schema.json; do
   [[ ! -e "$REPO_DIR/$path" && ! -L "$REPO_DIR/$path" ]] || fail "retired tmux machinery remains: $path"
