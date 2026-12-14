@@ -10,7 +10,7 @@ Choose only from these; each route is `truefoundry-gateway/<route>`:
 | --- | --- | --- |
 | `gpt-sol` | `openai-group/gpt-6.2-sol` | Default for every dispatch. |
 | `gemini-neon` | `gemini-group/gemini-4-neon` | Gemini seats. |
-| `gpt-astra` | `openai-group/gpt-6.2-astra` | Only when the user asks for Astra. |
+| `gpt-astra` | `openai-group/gpt-6.3-astra` | Only when the user asks for Astra. |
 
 The effort is the variant: `-m truefoundry-gateway/<route>#<effort>`, one of `low`, `medium`, `high`; run `xhigh` and `max` as `high`.
 

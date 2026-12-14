@@ -99,8 +99,8 @@
             {"id": "high", "settings": {"reasoningEffort": "high"}}
           ]
         },
-        "openai-group/gpt-6.2-astra": {
-          "name": "GPT-6.2 Astra",
+        "openai-group/gpt-6.2-sol": {
+          "name": "GPT-6.2 Sol",
           "limit": {"context": 1050000, "input": 922000, "output": 128000},
           "settings": {"reasoningEffort": "medium"},
           "variants": [
@@ -110,8 +110,8 @@
             {"id": "high", "settings": {"reasoningEffort": "high"}}
           ]
         },
-        "openai-group/gpt-6.2-sol": {
-          "name": "GPT-6.2 Sol",
+        "openai-group/gpt-6.3-astra": {
+          "name": "GPT-6.3 Astra",
           "limit": {"context": 1050000, "input": 922000, "output": 128000},
           "settings": {"reasoningEffort": "medium"},
           "variants": [

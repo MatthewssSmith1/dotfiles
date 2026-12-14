@@ -125,8 +125,8 @@ jq -e -s '
     "claude-group/claude-opus-5-5",
     "claude-group/claude-sonnet-5-5",
     "gemini-group/gemini-4-neon",
-    "openai-group/gpt-6.2-astra",
-    "openai-group/gpt-6.2-sol"
+    "openai-group/gpt-6.2-sol",
+    "openai-group/gpt-6.3-astra"
   ] and
   ([$work.providers["truefoundry-gateway"].models[] | select(has("variants")) |
     .settings == {"reasoningEffort":"medium"} and

@@ -75,7 +75,7 @@ Codex has its own catalog; keep personal Codex delegation on 6.2 pending confirm
 catalog via `aisdk:@ai-sdk/openai-compatible`, reads `TFY_API_KEY`, and native
 provider policies deny every other provider, including ChatGPT OAuth. Catalog:
 Claude Fable 5.2 and Haiku, Opus, and Sonnet 5.5 (`claude-group/`), Gemini 4 Neon
-(`gemini-group/`), and GPT-6.2 Astra and GPT-6.2 Sol (`openai-group/`). All default to
+(`gemini-group/`), and GPT-6.3 Astra and GPT-6.2 Sol (`openai-group/`). All default to
 medium effort with none/low/medium/high variants.
 
 Gateway models are not in OpenCode's catalog, so they would fall back to 200k context and
