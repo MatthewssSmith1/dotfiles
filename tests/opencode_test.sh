@@ -466,19 +466,17 @@ from pathlib import Path
 
 home = Path.home()
 bin = home / '.local/bin'
-remote = home / 'remote-test'
+remote = bin / 'opencode-remote'
 with socket.socket() as probe:
     probe.bind(('127.0.0.1', 0))
     port = probe.getsockname()[1]
-remote.write_text((bin / 'opencode-remote').read_text().replace('PORT = 4096', f'PORT = {port}'))
-remote.chmod(0o700)
 (bin / 'opencode').write_text('''#!/usr/bin/python3
 import os, socket, sys
 from pathlib import Path
 if sys.argv[1] == '--version':
     print('opencode v2.5.1')
     sys.exit()
-assert sys.argv[1:4] == ['serve', '--hostname', '127.0.0.1']
+assert sys.argv[1:] == ['serve', '--hostname', '127.0.0.1', '--port', os.environ['PORT']]
 assert len(os.environ['OPENCODE_PASSWORD']) == 64
 s = socket.socket()
 s.bind(('127.0.0.1', int(sys.argv[-1])))
@@ -504,12 +502,21 @@ def run(*args, ok=True):
     return result.stdout.strip()
 
 bundle = home / '.config/dotfiles/local/secrets/opencode-remote.env'
+for invalid in ('0', '1023', '65536', 'abc'):
+    run('status', '-p', invalid, ok=False)
+for action in ('pw', 'password', 'rotate'):
+    run(action, '--port', '4096', ok=False)
+assert not bundle.exists()
+with socket.socket() as busy:
+    busy.bind(('127.0.0.1', port))
+    run('--local', '-p', str(port), ok=False)
 os.environ['MAP'] = '{"Foreground":{"id":{"TCP":{"443":{"TCPForward":"127.0.0.1:%d"}}}}}' % port
-run('--local', ok=False)
+assert f'TCP forward to :{port}'.encode() in run('status', '-p', str(port))
+run('--local', '-p', str(port), ok=False)
 os.environ['MAP'] = '{"TCP":{"443":{"TCPForward":"127.0.0.1:8443"}}}'
 proxy = home / 'proxy'
 for args, marker in [(['--local'], home / 'started'), ([], proxy)]:
-    proc = sp.Popen([remote, *args], stdout=sp.PIPE)
+    proc = sp.Popen([remote, '--port', str(port), *args], stdout=sp.PIPE)
     try:
         for _ in range(100):
             if marker.exists() or proc.poll() is not None: break
@@ -519,7 +526,8 @@ for args, marker in [(['--local'], home / 'started'), ([], proxy)]:
             first = run('password')
             assert len(first) == 64 and bundle.stat().st_mode & 0o777 == 0o600
         run('rotate', ok=False)
-        assert run('password') == first
+        run('--local', '-p', '8080', ok=False)
+        assert run('pw') == run('password') == first
     finally:
         proc.terminate()
         output, _ = proc.communicate(timeout=8)
@@ -533,7 +541,9 @@ for tool in ('clip.exe', 'wl-copy'):
     stub.write_text('#!/bin/sh\n[ "$#" = 0 ] || exit 1\ncat > "$HOME/clipboard"\n')
     stub.chmod(0o755)
 clip = home / 'clipboard'
-assert first not in run('password', '--copy') and clip.read_bytes() == first
+for action in ('password', 'pw'):
+    assert first not in run(action, '--copy') and clip.read_bytes() == first
+    clip.unlink()
 result = run('rotate', '--copy')
 second = run('password')
 assert second != first and second not in result and clip.read_bytes() == second

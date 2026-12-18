@@ -71,12 +71,18 @@ Serve permission for remote access.
 ```bash
 ocr                 # OpenCode on loopback + foreground Tailscale HTTPS
 ocr --local         # loopback only
+ocr --port 8080     # use 8080 for both loopback and Tailscale HTTPS
 ocr status          # HTTP response and Tailscale mappings
+ocr status -p 8080  # check a custom port
 ocr password        # print the current password for another client
-ocr password --copy # copy without displaying it
+ocr pw --copy       # alias for ocr password --copy
 ocr rotate          # replace and print the password while stopped
 ocr rotate --copy   # replace and copy while stopped
 ```
+
+`-p` / `--port` accepts 1024–65535 for launch (including `--local`) and
+`status`. Each invocation defaults to 4096. Only one `ocr` server can run
+at a time, regardless of port. `pw` is shorthand for `password`.
 
 Use the HTTPS URL printed by Tailscale in Desktop, username `opencode`, and
 the password printed on first interactive launch. Redirected startup output
@@ -89,7 +95,7 @@ Ctrl+C stops both processes. If either
 exits, the helper stops the other. Before migrating from `--bg`, stop the old
 server and inspect `tailscale serve status`. For an old dedicated HTTPS 4096
 mapping, run `tailscale serve --https=4096 off` once. Both launch modes refuse
-conflicting Serve mappings, including forwards from another port to 4096.
+conflicting Serve mappings, including forwards from another port to the selected port.
 
 Both modes use the same [host-local bundle](secrets.md). To rotate, stop
 the server, run `ocr rotate`, restart and update each Desktop client.
