@@ -111,6 +111,7 @@ readonly MANAGED_SKILL_FILES=(
   schema-doc/schemas/diff.schema.json
   schema-doc/schemas/editorial.schema.json
   schema-doc/schemas/lifecycles.schema.json
+  schema-doc/schemas/proposals.schema.json
   schema-doc/schemas/schema.schema.json
   schema-doc/scripts/diff.mjs
   schema-doc/scripts/extract-pg.mjs
