@@ -78,7 +78,7 @@ done
 grep -qxF 'area|opencode|optional' "$REPO_DIR/manifests/areas.tsv" || fail 'OpenCode is absent from lean dispatch'
 opencode_package="$REPO_DIR/packages/common/opencode"
 opencode_inventory="$(find "$opencode_package" -type f -printf '%P\n' | LC_ALL=C sort)"
-[[ "$opencode_inventory" == $'.config/dotfiles/opencode/cli.json\n.config/dotfiles/opencode/personal.jsonc\n.config/dotfiles/opencode/runtime/index.js\n.config/dotfiles/opencode/work.jsonc\n.local/bin/opencode-personal\n.local/bin/opencode-work\n.local/share/dotfiles/bin/opencode-launch' ]] ||
+[[ "$opencode_inventory" == $'.config/dotfiles/opencode/cli.json\n.config/dotfiles/opencode/personal.jsonc\n.config/dotfiles/opencode/runtime/index.js\n.config/dotfiles/opencode/work.jsonc\n.local/bin/opencode-personal\n.local/bin/opencode-remote\n.local/bin/opencode-work\n.local/share/dotfiles/bin/opencode-launch' ]] ||
   fail 'OpenCode payload inventory is not exact'
 [[ ! -e "$opencode_package/.local/bin/opencode" &&
   ! -e "$opencode_package/.local/bin/dotfiles-opencode-profile" &&
@@ -109,7 +109,15 @@ done
 for executable in "$opencode_package/.local/bin/"* "$opencode_package/.local/share/dotfiles/bin/opencode-launch"; do
   [[ -f "$executable" && ! -L "$executable" && "$(stat -c %a -- "$executable")" == 755 ]] ||
     fail "OpenCode launcher is not an exact executable: $executable"
-  bash -n "$executable" || fail "OpenCode launcher has invalid syntax: $executable"
+  case "${executable##*/}" in
+    opencode-remote)
+      python3 -B -c 'import pathlib, sys; compile(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"), sys.argv[1], "exec")' "$executable" ||
+        fail "OpenCode launcher has invalid Python syntax: $executable"
+      ;;
+    *)
+      bash -n "$executable" || fail "OpenCode launcher has invalid syntax: $executable"
+      ;;
+  esac
 done
 bash -n "$REPO_DIR/packages/common/bash/.config/dotfiles/bash/personal.bash" ||
   fail 'common personal Bash has invalid syntax'

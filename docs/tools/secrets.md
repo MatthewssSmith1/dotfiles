@@ -44,6 +44,15 @@ The OpenCode and Claude work launchers (`opencode-work`/`c-work` and `claude-wor
 
 Native Omarchy does not deploy `dotfiles-secret`, so work launches there need `TFY_API_KEY` from the caller's environment.
 
+## OpenCode remote password
+
+The [OpenCode remote launcher](opencode.md#remote-desktop-access) explicitly
+creates and rotates its own `opencode-remote.env` on the host. This is separate
+from profile credentials. The file contains only `OPENCODE_PASSWORD` with 32
+random bytes encoded as lowercase hex. The launcher writes a private temporary
+file and atomically replaces the bundle. `dotfiles-secret` remains read-only;
+deployment and removal never manage the file.
+
 ## Host Setup And Rotation
 
 Create `~/.config/dotfiles/local/secrets/` as a real mode-`0700` directory. With `umask 077`, create `truefoundry.env` using a trusted editor or input method that does not place its value in command arguments, shell history, or repository files, then verify exact mode `0600` and user ownership. Then run:

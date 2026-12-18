@@ -1,0 +1,253 @@
+#!/usr/bin/python3 -I
+"""Run a profile server and its optional tailnet proxy together."""
+
+import argparse
+import fcntl
+import http.client
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import signal
+import socket
+import stat
+import subprocess as sp
+import sys
+import tempfile
+import time
+from urllib.parse import urlsplit
+
+
+HOME = Path.home()
+CONFIG = HOME / '.config/dotfiles'
+PRIVATE = CONFIG / 'local/secrets'
+BUNDLE = PRIVATE / 'opencode-remote.env'
+HOST = '127.0.0.1'
+PORT = 4096
+LOCAL = f'http://{HOST}:{PORT}'
+
+
+def color(text, code, stream=sys.stdout):
+    if not stream.isatty() or os.getenv('NO_COLOR') or os.getenv('TERM') == 'dumb':
+        return text
+    return f'\033[{code}m{text}\033[0m'
+
+
+def row(label, value):
+    print(color(f'{label:<11}', '1') + value, flush=True)
+
+
+def show_password(password, clipboard):
+    if clipboard:
+        try:
+            sp.run([clipboard], input=password.encode('ascii'), check=True, timeout=10,
+                   stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+        except (OSError, sp.SubprocessError):
+            raise RuntimeError('copy failed; the saved password is available via ocr password') from None
+        print(color('Password copied to clipboard.', '32'))
+    elif sys.stdout.isatty():
+        row('Password', password)
+    else:
+        print(password)
+
+
+def check_directory(path):
+    info = path.lstat()
+    mode = stat.S_IMODE(info.st_mode)
+    if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid()
+            or mode & 0o022 or (path == PRIVATE and mode != 0o700)):
+        raise RuntimeError(f'unsafe directory: {path}')
+
+
+def load_password():
+    info = BUNDLE.lstat()
+    if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
+            or stat.S_IMODE(info.st_mode) != 0o600 or info.st_size > 100
+            or not re.fullmatch(rb'OPENCODE_PASSWORD=[0-9a-f]{64}\n?', BUNDLE.read_bytes())):
+        raise RuntimeError(f'invalid password bundle: {BUNDLE}')
+    return sp.check_output(['dotfiles-secret', 'exec-env', 'opencode-remote', '--',
+                            '/usr/bin/printenv', 'OPENCODE_PASSWORD'], text=True).strip()
+
+
+def generate():
+    with tempfile.NamedTemporaryFile(dir=PRIVATE, delete=False) as tmp:
+        try:
+            tmp.write(f'OPENCODE_PASSWORD={secrets.token_hex(32)}\n'.encode())
+            tmp.flush()
+            os.replace(tmp.name, BUNDLE)
+        finally:
+            Path(tmp.name).unlink(missing_ok=True)
+    return load_password()
+
+
+def mappings(config):
+    # Foreground Serve sessions are nested under their session IDs.
+    if not isinstance(config, dict):
+        return
+    if str(PORT) in (config.get('TCP') or {}):
+        yield f'listener :{PORT}'
+    for host, web in (config.get('Web') or {}).items():
+        for path, handler in web['Handlers'].items():
+            target = urlsplit(handler.get('Proxy', ''))
+            if target.port == PORT:
+                scheme = 'https' if config['TCP'][host.rsplit(':', 1)[1]].get('HTTPS') else 'http'
+                yield f'{scheme}://{host}{path}'
+    for tcp in (config.get('TCP') or {}).values():
+        if tcp.get('TCPForward', '').endswith(f':{PORT}'):
+            yield f'TCP forward to :{PORT}'
+    for child in config.values():
+        yield from mappings(child)
+
+
+def exposure():
+    data = sp.check_output(['tailscale', 'serve', 'status', '--json'], timeout=10)
+    return list(mappings(json.loads(data)))
+
+
+def status():
+    conn = http.client.HTTPConnection(HOST, PORT, timeout=2)
+    try:
+        conn.request('GET', '/api/info')
+        code = conn.getresponse().status
+        if code == 401:
+            state = color('Ready', '32') + ' · authentication required (401)'
+        else:
+            state = color(f'HTTP {code}', '33')
+    except (OSError, http.client.HTTPException):
+        state = color('Unavailable', '33')
+    finally:
+        conn.close()
+    row('Server', state)
+    row('Local', color(LOCAL, '36'))
+    if not shutil.which('tailscale'):
+        return row('Tailscale', color('Unknown · CLI unavailable', '33'))
+    routes = exposure()
+    urls = [route for route in routes if route.startswith('http')]
+    row('Tailscale', color(', '.join(urls or routes), '36') if routes else 'No mapping')
+
+
+def supervise(local, password):
+    profile = os.environ.get('DOTFILES_AGENT_PROFILE', os.getenv('DOTFILES_LAUNCH_PROFILE', 'auto'))
+    if profile == 'auto':
+        profile = sp.check_output(['/usr/bin/python3', '-I', CONFIG / 'bash/profiles.py', 'resolve'],
+                                  text=True).strip()
+    launcher = HOME / '.local/share/dotfiles/bin/opencode-launch'
+    row('Profile', profile)
+    row('Local', color(LOCAL, '36'))
+    row('Access', 'Local only' if local else 'Tailscale HTTPS · use the URL printed by Serve')
+    print(color('Ctrl+C to stop', '2'), flush=True)
+    children = []
+    stopping = False
+
+    def stop(*_):
+        nonlocal stopping
+        stopping = True
+
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, stop)
+    try:
+        children.append(sp.Popen([launcher, profile, 'serve', '--hostname', HOST, '--port', str(PORT)],
+                                 env=dict(os.environ, OPENCODE_PASSWORD=password), start_new_session=True))
+        deadline = time.monotonic() + 60
+        while not stopping:
+            for child in children:
+                if child.poll() is not None:
+                    raise RuntimeError(f'{child.args[0]} exited ({child.returncode})')
+            if not local and len(children) == 1:
+                try:
+                    socket.create_connection((HOST, PORT), timeout=1).close()
+                except ConnectionRefusedError:
+                    if time.monotonic() > deadline:
+                        raise RuntimeError('server startup timed out')
+                else:
+                    # Serve prints the MagicDNS URL and owns just this foreground mapping.
+                    children.append(sp.Popen(['tailscale', 'serve', f'--https={PORT}', LOCAL],
+                                             start_new_session=True))
+            time.sleep(0.2)
+    finally:
+        for child in reversed(children):
+            if child.poll() is None:
+                child.terminate()
+                try:
+                    child.wait(timeout=5)
+                except sp.TimeoutExpired:
+                    child.kill()
+                    child.wait()
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description='Start OpenCode with Tailscale HTTPS on port 4096. Ctrl+C stops both.',
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog='Commands:\n  status     Check the server and Tailscale URL\n'
+               '  password   Show the current Desktop password\n'
+               '  rotate     Generate a new password while stopped\n\n'
+               'Desktop username: opencode. Both modes share one password.')
+    parser.add_argument('--local', action='store_true', help='serve on localhost only')
+    parser.add_argument('--copy', action='store_true', help='copy instead of printing (password or rotate)')
+    parser.add_argument('action', nargs='?', choices=['password', 'rotate', 'status'], metavar='command')
+    args = parser.parse_args()
+    if args.local and args.action:
+        parser.error('--local is a launch option')
+    clipboard = None
+    if args.copy:
+        if args.action not in ('password', 'rotate'):
+            parser.error('--copy requires password or rotate')
+        tool = 'clip.exe' if 'microsoft' in os.uname().release.lower() else 'wl-copy'
+        clipboard = shutil.which(tool)
+        if not clipboard:
+            raise RuntimeError(f'{tool} is required for --copy')
+    if args.action == 'status':
+        return status()
+    if not shutil.which('dotfiles-secret'):
+        raise RuntimeError('dotfiles-secret required; install the Bash package')
+    if HOME.resolve() != HOME:
+        raise RuntimeError('HOME must be canonical')
+    check_directory(HOME)
+    for path in (HOME / '.config', CONFIG, CONFIG / 'local', PRIVATE):
+        if not args.action or args.action == 'rotate':
+            path.mkdir(mode=0o700, exist_ok=True)
+        check_directory(path)
+    if args.action == 'password':
+        if not os.path.lexists(BUNDLE):
+            raise RuntimeError('no password yet; launch opencode-remote first')
+        return show_password(load_password(), clipboard)
+
+    # Serialize startup and rotation even before the server binds its port.
+    lock = os.open(PRIVATE, os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        raise RuntimeError('stop opencode-remote first') from None
+    with socket.socket() as probe:
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            probe.bind((HOST, PORT))
+        except OSError:
+            raise RuntimeError(f'stop the server on {LOCAL} first') from None
+    if args.action == 'rotate':
+        if os.path.lexists(BUNDLE):
+            load_password()  # Never overwrite an unsafe or unrelated file.
+        return show_password(generate(), clipboard)
+    if args.local and not shutil.which('tailscale') and Path('/run/tailscale/tailscaled.sock').exists():
+        raise RuntimeError('cannot verify Serve mappings: tailscale CLI missing')
+    if (not args.local or shutil.which('tailscale')) and exposure():
+        raise RuntimeError(f'conflicting Tailscale mapping; inspect tailscale serve status. '
+                           f'To remove an old HTTPS :{PORT} mapping: tailscale serve --https={PORT} off')
+    existing = os.path.lexists(BUNDLE)
+    password = load_password() if existing else generate()
+    if not existing and sys.stdout.isatty():
+        row('Username', 'opencode')
+        row('Password', password)
+    elif not existing:
+        print('Password generated. Run opencode-remote password to display it.', flush=True)
+    supervise(args.local, password)
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (RuntimeError, OSError, ValueError, sp.SubprocessError) as error:
+        sys.exit(color('opencode-remote: ', '1;31', sys.stderr) + str(error))

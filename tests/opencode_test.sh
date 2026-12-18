@@ -52,6 +52,7 @@ assert_managed_links() {
     .config/dotfiles/opencode/runtime/index.js \
     .config/dotfiles/opencode/work.jsonc \
     .local/bin/opencode-personal \
+    .local/bin/opencode-remote \
     .local/bin/opencode-work \
     .local/share/dotfiles/bin/opencode-launch; do
     [[ -L "$home/$path" ]] || fail "OpenCode managed link is absent: $path"
@@ -328,6 +329,7 @@ for path in \
   .config/dotfiles/opencode/runtime/index.js \
   .config/dotfiles/opencode/work.jsonc \
   .local/bin/opencode-personal \
+  .local/bin/opencode-remote \
   .local/bin/opencode-work \
   .local/share/dotfiles/bin/opencode-launch; do
   [[ ! -e "$home/$path" && ! -L "$home/$path" ]] || fail "OpenCode removal retained managed link: $path"
@@ -455,5 +457,92 @@ if HOME="$themed" PATH="$themed/.local/bin:/usr/bin:/bin" FAKE_OPENCODE_VERSION=
   "$themed/.local/bin/opencode-personal" >/dev/null 2>&1; then
   fail 'native V2 profile launched against V1'
 fi
+
+# Exercise the supervisor with real loopback sockets but no host Serve changes.
+HOME="$themed" DOTFILES_AGENT_PROFILE=personal PATH="$themed/.local/bin:$REPO_DIR/packages/common/bash/.local/bin:/usr/bin:/bin" \
+  python3 -I - <<'PY'
+import os, socket, subprocess as sp, time
+from pathlib import Path
+
+home = Path.home()
+bin = home / '.local/bin'
+remote = home / 'remote-test'
+with socket.socket() as probe:
+    probe.bind(('127.0.0.1', 0))
+    port = probe.getsockname()[1]
+remote.write_text((bin / 'opencode-remote').read_text().replace('PORT = 4096', f'PORT = {port}'))
+remote.chmod(0o700)
+(bin / 'opencode').write_text('''#!/usr/bin/python3
+import os, socket, sys
+from pathlib import Path
+if sys.argv[1] == '--version':
+    print('opencode v2.5.1')
+    sys.exit()
+assert sys.argv[1:4] == ['serve', '--hostname', '127.0.0.1']
+assert len(os.environ['OPENCODE_PASSWORD']) == 64
+s = socket.socket()
+s.bind(('127.0.0.1', int(sys.argv[-1])))
+s.listen()
+Path.home().joinpath('started').touch()
+while True: s.accept()[0].close()
+''')
+ts = bin / 'tailscale'
+ts.write_text('''#!/bin/bash
+set -eu
+[[ ! -v OPENCODE_PASSWORD ]]
+if [[ $* == 'serve status --json' ]]; then echo "$MAP"; exit; fi
+[[ $* == "serve --https=$PORT http://127.0.0.1:$PORT" ]]
+echo $$ > "$HOME/proxy"
+exec sleep 30
+''')
+ts.chmod(0o755)
+os.environ.update(PORT=str(port), MAP='{}')
+os.environ.pop('OPENCODE_PASSWORD', None)
+def run(*args, ok=True):
+    result = sp.run([remote, *args], capture_output=True, timeout=5)
+    assert (result.returncode == 0) == ok, result.stderr
+    return result.stdout.strip()
+
+bundle = home / '.config/dotfiles/local/secrets/opencode-remote.env'
+os.environ['MAP'] = '{"Foreground":{"id":{"TCP":{"443":{"TCPForward":"127.0.0.1:%d"}}}}}' % port
+run('--local', ok=False)
+os.environ['MAP'] = '{"TCP":{"443":{"TCPForward":"127.0.0.1:8443"}}}'
+proxy = home / 'proxy'
+for args, marker in [(['--local'], home / 'started'), ([], proxy)]:
+    proc = sp.Popen([remote, *args], stdout=sp.PIPE)
+    try:
+        for _ in range(100):
+            if marker.exists() or proc.poll() is not None: break
+            time.sleep(.05)
+        assert marker.exists() and proxy.exists() == (not args)
+        if args:
+            first = run('password')
+            assert len(first) == 64 and bundle.stat().st_mode & 0o777 == 0o600
+        run('rotate', ok=False)
+        assert run('password') == first
+    finally:
+        proc.terminate()
+        output, _ = proc.communicate(timeout=8)
+        assert proc.returncode == 0 and first not in output and b'\x1b[' not in output
+assert not Path('/proc', proxy.read_text().strip()).exists()
+bundle.chmod(0o644)
+run('rotate', ok=False)
+bundle.chmod(0o600)
+for tool in ('clip.exe', 'wl-copy'):
+    stub = bin / tool
+    stub.write_text('#!/bin/sh\n[ "$#" = 0 ] || exit 1\ncat > "$HOME/clipboard"\n')
+    stub.chmod(0o755)
+clip = home / 'clipboard'
+assert first not in run('password', '--copy') and clip.read_bytes() == first
+result = run('rotate', '--copy')
+second = run('password')
+assert second != first and second not in result and clip.read_bytes() == second
+for tool in ('clip.exe', 'wl-copy'):
+    (bin / tool).write_text('#!/bin/sh\nexit 1\n')
+run('rotate', '--copy', ok=False)
+assert run('password') != second
+run('status', '--copy', ok=False)
+PY
+pass
 
 printf 'PASS: %s OpenCode test groups\n' "$TEST_COUNT"

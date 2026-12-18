@@ -114,11 +114,12 @@ done
 [[ "$(grep -cF '# >>> dotfiles managed bash >>>' "$home/.bashrc")" == 1 ]] || fail 'managed Bash source block is not singular'
 : > "$home/trace"; : > "$home/init-trace"
 HOME="$home" PATH="$PATH" TERM=xterm INIT_TRACE="$home/init-trace" DOTFILES_BASH_TRACE="$home/trace" \
-  MISE_OFFLINE=1 bash --noprofile --norc -i -c 'source "$HOME/.bashrc"; source "$HOME/.bashrc"; declare -F host_local_function >/dev/null && alias dot ts mr' \
+  MISE_OFFLINE=1 bash --noprofile --norc -i -c 'source "$HOME/.bashrc"; source "$HOME/.bashrc"; declare -F host_local_function >/dev/null && alias dot ts mr ocr' \
   > "$home/stdout" 2> "$home/stderr"
 assert_contains "$(< "$home/stdout")" "alias dot='dotfiles'"
 assert_contains "$(< "$home/stdout")" "alias ts='tailscale'"
 assert_contains "$(< "$home/stdout")" "alias mr='mise run'"
+assert_contains "$(< "$home/stdout")" 'alias ocr='\''DOTFILES_AGENT_PROFILE="$DOTFILES_AGENT_PROFILE" opencode-remote'\'''
 expected_trace=$'ubuntu\nenvironment\nupstream-shell\nupstream-aliases\nmise\nstarship\nzoxide\nfzf\ninputrc\nworktrunk\npersonal\nhost-local'
 [[ "$(< "$home/trace")" == "$expected_trace" ]] || {
   TEST_OUTPUT="$(< "$home/trace")"
@@ -133,7 +134,8 @@ pass
 mkdir -p "$home/native-bin"
 printf '#!/usr/bin/env bash\nprintf "native"\nprintf "<%%s>" "$@"\n' > "$home/native-bin/opencode"
 printf '#!/usr/bin/env bash\nprintf "personal"\nprintf "<%%s>" "$@"\n' > "$home/native-bin/opencode-personal"
-chmod 0755 "$home/native-bin/opencode" "$home/native-bin/opencode-personal"
+printf '#!/usr/bin/env bash\nprintf "remote:%%s" "${DOTFILES_AGENT_PROFILE:-unset}"\nprintf "<%%s>" "$@"\n' > "$home/native-bin/opencode-remote"
+chmod 0755 "$home/native-bin/opencode" "$home/native-bin/opencode-personal" "$home/native-bin/opencode-remote"
 output="$(HOME="$home" PATH="$home/native-bin:$PATH" TERM=dumb bash --noprofile --norc -i -c \
   'source "$HOME/.config/dotfiles/bash/rc.bash"; eval agent-profile; opencode "two words"' 2>/dev/null)"
 [[ "$output" == $'personal (fallback)\nnative<two words>' ]] || fail 'missing profile did not default to native personal dispatch'
@@ -141,8 +143,8 @@ mkdir -p "$home/.local/share/dotfiles/bin"
 printf '#!/usr/bin/env bash\nprintf "helper"\nprintf "<%%s>" "$@"\n' > "$home/.local/share/dotfiles/bin/opencode-launch"
 chmod 0755 "$home/.local/share/dotfiles/bin/opencode-launch"
 output="$(HOME="$home" PATH="$home/native-bin:$PATH" TERM=dumb bash --noprofile --norc -i -c \
-  'source "$HOME/.config/dotfiles/bash/rc.bash"; eval '\''agent-profile work'\''; opencode literal; alias c="opencode --auto"; eval '\''c "two words"'\''; eval '\''c-personal explicit'\''; eval '\''c-work secret'\''; agent-profile personal; eval '\''c final'\''' 2>/dev/null)"
-[[ "$output" == $'work\nhost-work<literal>host-work<--auto><two words>personal<explicit>host-work<secret>personal\nhelper<personal><--auto><final>' ]] ||
+  'source "$HOME/.config/dotfiles/bash/rc.bash"; eval '\''ocr "two words"'\''; eval '\''agent-profile work'\''; eval '\''ocr arg'\''; opencode-remote plain; opencode literal; alias c="opencode --auto"; eval '\''c "two words"'\''; eval '\''c-personal explicit'\''; eval '\''c-work secret'\''; agent-profile personal; eval '\''c final'\''' 2>/dev/null)"
+[[ "$output" == $'remote:auto<two words>work\nremote:work<arg>remote:unset<plain>host-work<literal>host-work<--auto><two words>personal<explicit>host-work<secret>personal\nhelper<personal><--auto><final>' ]] ||
   fail 'OpenCode selection or explicit alias routing changed'
 profile_path="$home/.config/dotfiles/local/agent-profile"
 [[ ! -e $profile_path ]] || fail 'manual override persisted'
@@ -329,11 +331,12 @@ printf 'alias c=native-c\nprintf native >> "$HOME/native-trace"\n' > "$home/.bas
 run_bash_area "$home" omarchy apply
 [[ -L "$home/.config/dotfiles/bash/rc.bash" && ! -e "$home/.config/starship.toml" &&
   ! -e "$home/.config/dotfiles/bash/ubuntu.bash" ]] || fail 'native Bash deployed a portable baseline'
-HOME="$home" PATH=/usr/bin:/bin bash --noprofile --norc -i -c 'source "$HOME/.bashrc"; alias c dot ts mr' > "$home/native.out" 2>/dev/null
+HOME="$home" PATH=/usr/bin:/bin bash --noprofile --norc -i -c 'source "$HOME/.bashrc"; alias c dot ts mr ocr' > "$home/native.out" 2>/dev/null
 assert_contains "$(< "$home/native.out")" "alias c='native-c'"
 assert_contains "$(< "$home/native.out")" "alias dot='dotfiles'"
 assert_contains "$(< "$home/native.out")" "alias ts='tailscale'"
 assert_contains "$(< "$home/native.out")" "alias mr='mise run'"
+assert_contains "$(< "$home/native.out")" 'alias ocr='\''DOTFILES_AGENT_PROFILE="$DOTFILES_AGENT_PROFILE" opencode-remote'\'''
 printf 'printf refreshed >> "$HOME/native-trace"' > "$home/.bashrc"
 chmod 0600 "$home/.bashrc"
 run_bash_area "$home" omarchy apply

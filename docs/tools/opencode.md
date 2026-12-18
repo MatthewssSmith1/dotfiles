@@ -12,6 +12,7 @@ not an OpenCode installer or updater:
 ~/.config/dotfiles/opencode/cli.json
 ~/.config/dotfiles/opencode/runtime/index.js
 ~/.local/bin/opencode-personal
+~/.local/bin/opencode-remote
 ~/.local/bin/opencode-work
 ~/.local/share/dotfiles/bin/opencode-launch
 ```
@@ -59,6 +60,39 @@ than silently targeting a shared service with a different profile. Use `/mcps`
 inside the chosen profile for MCP status/sign-in. `serve` and `acp` start their own
 servers; runtime upgrade/uninstall remain native host operations. Managed config
 disables OpenCode update checks, leaving runtime ownership with the host installer.
+
+## Remote Desktop access
+
+From a managed Bash shell, `ocr` starts `opencode-remote` with the selected
+agent profile. Direct invocation uses the inherited profile or directory rules.
+Requires Python 3, `dotfiles-secret` from the Bash area, and Tailscale with
+Serve permission for remote access.
+
+```bash
+ocr                 # OpenCode on loopback + foreground Tailscale HTTPS
+ocr --local         # loopback only
+ocr status          # HTTP response and Tailscale mappings
+ocr password        # print the current password for another client
+ocr password --copy # copy without displaying it
+ocr rotate          # replace and print the password while stopped
+ocr rotate --copy   # replace and copy while stopped
+```
+
+Use the HTTPS URL printed by Tailscale in Desktop, username `opencode`, and
+the password printed on first interactive launch. Redirected startup output
+omits the password. `ocr password` and `ocr rotate` print just the password
+when piped. `--copy` sends the password without a newline to `clip.exe`
+on WSL or `wl-copy` on Linux. A missing tool prevents rotation. If the
+clipboard command fails after rotation, retry with `ocr password --copy`.
+Set `NO_COLOR=1` to disable terminal colors.
+Ctrl+C stops both processes. If either
+exits, the helper stops the other. Before migrating from `--bg`, stop the old
+server and inspect `tailscale serve status`. For an old dedicated HTTPS 4096
+mapping, run `tailscale serve --https=4096 off` once. Both launch modes refuse
+conflicting Serve mappings, including forwards from another port to 4096.
+
+Both modes use the same [host-local bundle](secrets.md). To rotate, stop
+the server, run `ocr rotate`, restart and update each Desktop client.
 
 ## Reviewed behavior
 
