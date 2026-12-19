@@ -6,6 +6,46 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/lib/harness.sh"
 
 fake_bin="$TEST_ROOT/bin"
 install_fake_stow "$fake_bin"
+export DBUS_SESSION_BUS_ADDRESS="unix:path=$TEST_ROOT/no-bus" XDG_RUNTIME_DIR="$TEST_ROOT/runtime"
+mkdir -m 700 "$XDG_RUNTIME_DIR"
+cat > "$fake_bin/systemctl" <<'EOF'
+#!/bin/bash
+set -eu
+echo "$*" >> "$HOME/systemctl.log"
+[[ $1 == --user ]]
+if [[ -e $HOME/no-manager ]]; then
+  echo 'Failed to connect to bus: No medium found' >&2
+  exit 1
+fi
+[[ $2 != daemon-reload ]] || exit 0
+[[ $* == *opencode-remote.service* ]]
+case $2 in
+  show)
+    if [[ -f $HOME/active ]]; then cat "$HOME/active"; fi
+    [[ -e $HOME/active ]] && echo ActiveState=active || echo ActiveState=inactive
+    [[ -e $HOME/enabled ]] && echo UnitFileState=enabled || echo UnitFileState=disabled
+    ;;
+  is-active) [[ -e $HOME/active ]] && echo active || echo inactive ;;
+  is-enabled) [[ -e $HOME/enabled ]] && echo enabled || echo linked ;;
+  enable) touch "$HOME/enabled"; [[ $* == *--now* ]] || exit 0 ;;&
+  start|restart|enable)
+    rm -f "$HOME/active"
+    [[ ! -e $HOME/fail-start ]] || exit 1
+    secrets="$HOME/.config/dotfiles/local/secrets"
+    if [[ -d $secrets ]]; then flock -n "$secrets" true; fi
+    python3 - <<'PY' > "$HOME/active"
+from pathlib import Path
+import tomllib
+s = tomllib.loads((Path.home()/'.config/dotfiles/local/opencode-remote.toml').read_text())
+print(f"StatusText={s['profile']} :{s['port']} {'local' if s['local'] else 'tailscale'}")
+PY
+    ;;
+  stop) rm -f "$HOME/active" ;;
+  disable) rm -f "$HOME/enabled" "$HOME/.config/systemd/user/opencode-remote.service" ;;
+  *) exit 2 ;;
+esac
+EOF
+chmod 0755 "$fake_bin/systemctl"
 CAPTURE_PATH_PREFIX="$fake_bin"
 ubuntu="$(make_host opencode-ubuntu linux ubuntu 24.04)"
 native="$(make_host opencode-native linux omarchy 4)"
@@ -51,6 +91,7 @@ assert_managed_links() {
     .config/dotfiles/opencode/cli.json \
     .config/dotfiles/opencode/runtime/index.js \
     .config/dotfiles/opencode/work.jsonc \
+    .config/systemd/user/opencode-remote.service \
     .local/bin/opencode-personal \
     .local/bin/opencode-remote \
     .local/bin/opencode-work \
@@ -195,6 +236,8 @@ for profile_host in "$ubuntu" "$native"; do
   CAPTURE_PATH_PREFIX="$home/fake-bin:$fake_bin"
   expect_success "$home" "$profile_host" "$DOTFILES" apply opencode
   assert_managed_links "$home"
+  [[ ! -s "$home/systemctl.log" ]] || fail 'apply contacted user manager'
+  [[ ! -e "$home/enabled" && ! -e "$home/active" ]] || fail 'apply activated OCR'
   [[ -f "$home/.local/bin/opencode" && ! -L "$home/.local/bin/opencode" ]] ||
     fail 'OpenCode replaced the native executable'
   assert_same "$home/.local/bin/opencode" "$TEST_ROOT/reference-${profile_host##*/}/opencode"
@@ -203,7 +246,23 @@ for profile_host in "$ubuntu" "$native"; do
   done
   [[ ! -e "$home/.local/state/dotfiles/v2" && ! -e "$home/network-attempted" ]] ||
     fail 'package-only OpenCode wrote state or used the network'
+  : > "$home/systemctl.log"
   expect_success "$home" "$profile_host" "$DOTFILES" check opencode
+  [[ ! -s "$home/systemctl.log" ]] || fail 'check contacted user manager'
+  for state in active enabled; do
+    touch "$home/$state"
+    expect_failure 'ocr disable' "$home" "$profile_host" "$DOTFILES" remove opencode
+    assert_managed_links "$home"
+    rm "$home/$state"
+  done
+  saved="$home/.config/dotfiles/local"
+  mkdir -p "$saved/secrets"
+  printf 'retain\n' > "$saved/opencode-remote.toml"
+  printf 'retain\n' > "$saved/secrets/opencode-remote.env"
+  expect_success "$home" "$profile_host" "$DOTFILES" remove opencode
+  [[ ! -L "$home/.config/systemd/user/opencode-remote.service" &&
+    $(< "$saved/opencode-remote.toml") == retain && $(< "$saved/secrets/opencode-remote.env") == retain ]] ||
+    fail 'OCR removal retained unit or changed local files'
 done
 CAPTURE_PATH_PREFIX="$fake_bin"
 pass
@@ -212,6 +271,7 @@ pass
 # the host's system theme without snapshotting theme.name or writing generated state.
 themed="$(new_home native-themed)"
 seed_native_home "$themed"
+touch "$themed/no-manager"
 mkdir -p "$themed/.local/state/omarchy/current/theme"
 printf 'everforest\n' > "$themed/.local/state/omarchy/current/theme.name"
 expect_success "$themed" "$native" "$DOTFILES" apply opencode
@@ -328,6 +388,7 @@ for path in \
   .config/dotfiles/opencode/cli.json \
   .config/dotfiles/opencode/runtime/index.js \
   .config/dotfiles/opencode/work.jsonc \
+  .config/systemd/user/opencode-remote.service \
   .local/bin/opencode-personal \
   .local/bin/opencode-remote \
   .local/bin/opencode-work \
@@ -459,9 +520,11 @@ if HOME="$themed" PATH="$themed/.local/bin:/usr/bin:/bin" FAKE_OPENCODE_VERSION=
 fi
 
 # Exercise the supervisor with real loopback sockets but no host Serve changes.
-env -i HOME="$themed" DOTFILES_AGENT_PROFILE=personal PATH="$themed/.local/bin:$REPO_DIR/packages/common/bash/.local/bin:/usr/bin:/bin" \
+env -i HOME="$themed" DOTFILES_AGENT_PROFILE=personal DBUS_SESSION_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" \
+  XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" PATH="$themed/.local/bin:$REPO_DIR/packages/common/bash/.local/bin:/usr/bin:/bin" \
+  FAKE_BIN="$fake_bin" \
   python3 -I - <<'PY'
-import os, signal, socket, subprocess as sp, time
+import os, signal, socket, subprocess as sp, time, tomllib
 from pathlib import Path
 
 home = Path.home()
@@ -497,19 +560,27 @@ exec sleep 30
 ts.chmod(0o755)
 os.environ.update(PORT=str(port), MAP='{}')
 manager = bin / 'systemctl'
-manager.write_text('#!/bin/sh\ntouch "$HOME/manager-called"\nexit 1\n')
-manager.chmod(0o755)
+manager.symlink_to(Path(os.environ['FAKE_BIN']) / 'systemctl')
+trace = home / 'systemctl.log'
+trace.unlink(missing_ok=True)
+journal = bin / 'journalctl'
+journal.write_text('#!/bin/sh\necho "$*"\n')
+journal.chmod(0o755)
 def run(*args, ok=True, combined=False):
     result = sp.run([remote, *args], capture_output=True, timeout=5)
     assert (result.returncode == 0) == ok, result.stderr
     return (result.stdout + result.stderr if combined else result.stdout).strip()
 
 bundle = home / '.config/dotfiles/local/secrets/opencode-remote.env'
+settings = bundle.parent.parent / 'opencode-remote.toml'
 before = set(home.rglob('*'))
 for args in ((), ('help',), ('--help',)):
     usage = run(*args)
     assert b'usage' in usage.lower() and b'serve' in usage
 assert set(home.rglob('*')) == before
+run('config')
+assert not settings.exists()
+assert b'unavailable' in run('status', '-p', str(port), combined=True).lower()
 for args in (('--local',), ('-p', '4097'), ('--port', '4097')):
     assert b'serve' in run(*args, ok=False, combined=True)
 run('serve', '--profile', 'auto', ok=False)
@@ -521,6 +592,7 @@ for invalid in ('0', '1023', '65536', 'abc'):
 for action in ('pw', 'password', 'rotate'):
     run(action, '--port', '4096', ok=False)
 assert not bundle.exists()
+run('start', '--local', '-p', str(port), ok=False)
 with socket.socket() as busy:
     busy.bind(('127.0.0.1', port))
     assert b'bind' in run('serve', '--local', '-p', str(port), ok=False, combined=True)
@@ -529,6 +601,9 @@ assert f'TCP forward to :{port}'.encode() in run('status', '-p', str(port))
 assert b'mapping' in run('serve', '--local', '-p', str(port), ok=False, combined=True)
 os.environ['MAP'] = '{"TCP":{"443":{"TCPForward":"127.0.0.1:8443"}}}'
 proxy = home / 'proxy'
+settings.parent.mkdir(mode=0o700, exist_ok=True)
+settings.write_text('profile="personal"\nport=1024\nlocal=true\n')
+settings.chmod(0o600)
 started = home / 'started'
 os.environ.update(DOTFILES_AGENT_PROFILE='work', TFY_API_KEY='fixture-work-key')
 for args, marker, profile in [(['--local', '--profile', 'personal'], started, 'personal'), ([], proxy, 'work')]:
@@ -544,6 +619,11 @@ for args, marker, profile in [(['--local', '--profile', 'personal'], started, 'p
             first = run('password')
             assert len(first) == 64 and bundle.stat().st_mode & 0o777 == 0o600
         assert b'stop' in run('rotate', ok=False, combined=True).lower()
+        if args:
+            (home / 'no-manager').unlink()
+            assert b'stop' in run('enable', ok=False, combined=True).lower()
+            assert not (home / 'enabled').exists()
+            (home / 'no-manager').touch()
         run('serve', '--local', '-p', '8080', ok=False)
         assert run('pw') == run('password') == first
         assert first not in run('status', '-p', str(port), combined=True)
@@ -556,6 +636,7 @@ for args, marker, profile in [(['--local', '--profile', 'personal'], started, 'p
         released.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         released.bind(('127.0.0.1', port))
 assert not Path('/proc', proxy.read_text().strip()).exists()
+(home / 'no-manager').unlink()
 bundle.chmod(0o644)
 run('rotate', ok=False)
 bundle.chmod(0o600)
@@ -575,6 +656,99 @@ for tool in ('clip.exe', 'wl-copy'):
 run('rotate', '--copy', ok=False)
 assert run('password') != second
 run('status', '--copy', ok=False)
+
+active, enabled = home / 'active', home / 'enabled'
+failure = home / 'fail-start'
+def saved(profile, port, local):
+    assert settings.stat().st_mode & 0o777 == 0o600
+    assert tomllib.loads(settings.read_text()) == dict(profile=profile, port=port, local=local)
+
+valid = settings.read_text()
+for invalid in ('[', valid.replace('personal', 'auto'), valid.replace('1024', 'true'),
+                valid.replace('1024', '65536'), valid.replace('true', '1'), valid + 'extra=1\n'):
+    settings.write_text(invalid)
+    run('start', '--profile', 'work', ok=False)
+    assert settings.read_text() == invalid and not active.exists()
+settings.write_text(valid)
+settings.chmod(0o666)
+run('start', ok=False)
+settings.chmod(0o600)
+target = home / 'foreign'
+settings.rename(target)
+settings.symlink_to(target)
+run('start', '--tailscale', ok=False)
+assert target.read_text() == valid and settings.is_symlink()
+settings.unlink()
+run('start', '--local', '--tailscale', ok=False)
+failure.touch()
+run('start', '-p', str(port), '--local', ok=False)
+assert not active.exists()
+saved('work', port, True)
+failure.unlink()
+os.environ['DOTFILES_AGENT_PROFILE'] = 'personal'
+run('start')
+assert active.exists() and not enabled.exists()
+saved('work', port, True)
+trace.write_text('')
+run('start')
+run('enable')
+run('enable')
+assert active.exists() and enabled.exists() and 'restart' not in trace.read_text()
+active.write_text('StatusText=personal :4096 tailscale\n')
+run('start')
+assert 'restart' in trace.read_text()
+trace.write_text('')
+run('start', '--tailscale', '--profile', 'personal')
+assert 'restart' in trace.read_text()
+saved('personal', port, False)
+config = run('config')
+assert str(settings).encode() in config and b'personal' in config and str(port).encode() in config
+state = run('status').lower()
+assert b'active' in state and b'enabled' in state and f':{port}'.encode() in state
+with socket.socket() as other:
+    other.bind(('127.0.0.1', 0))
+    probe_port = str(other.getsockname()[1])
+    assert f':{probe_port}'.encode() in run('status', '-p', probe_port)
+logs = run('logs')
+assert b'--user' in logs and b'opencode-remote.service' in logs and b'-f' in logs
+run('restart')
+previous = run('pw')
+trace.write_text('')
+message = run('rotate', '--copy', ok=False, combined=True)
+current = run('pw')
+assert current != previous and current not in message and previous not in state + config
+assert active.exists() and enabled.exists()
+calls = trace.read_text()
+assert calls.index('--user stop') < calls.index('--user start')
+failure.touch()
+message = run('rotate', '--copy', ok=False, combined=True)
+assert b'password' in message and run('pw') != current and not active.exists() and enabled.exists()
+failure.unlink()
+run('start')
+run('stop')
+assert not active.exists() and enabled.exists()
+password = run('rotate')
+assert not active.exists() and enabled.exists()
+run('enable')
+run('disable')
+assert (home / '.config/systemd/user/opencode-remote.service').is_symlink()
+assert not active.exists() and not enabled.exists() and run('pw') == password
+saved('personal', port, False)
+
+os.environ['DOTFILES_AGENT_PROFILE'] = 'work'
+proxy.unlink()
+started.unlink()
+proc = sp.Popen([remote, '_service'], stdout=sp.PIPE, stderr=sp.STDOUT, cwd=home)
+try:
+    for _ in range(100):
+        if proxy.exists() or proc.poll() is not None: break
+        time.sleep(.05)
+    assert proxy.exists() and started.read_text() == 'personal'
+finally:
+    proc.terminate()
+    journal_output, _ = proc.communicate(timeout=8)
+assert proc.returncode == 0 and not Path('/proc', proxy.read_text().strip()).exists()
+assert b'Ctrl+C' not in journal_output and password not in journal_output + trace.read_bytes() + settings.read_bytes()
 PY
 pass
 

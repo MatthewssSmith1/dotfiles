@@ -11,6 +11,7 @@ not an OpenCode installer or updater:
 ~/.config/dotfiles/opencode/work.jsonc
 ~/.config/dotfiles/opencode/cli.json
 ~/.config/dotfiles/opencode/runtime/index.js
+~/.config/systemd/user/opencode-remote.service
 ~/.local/bin/opencode-personal
 ~/.local/bin/opencode-remote
 ~/.local/bin/opencode-work
@@ -23,7 +24,7 @@ method before launching a managed profile. Use the same shared payload; there is
 no parallel v1 implementation or automatic fallback. The launcher refuses v1.
 Upgrade older hosts before deploying these native-v2 profiles.
 
-OpenCode owns credentials, sessions, databases, service registration, plugins,
+OpenCode owns credentials, sessions, databases, native service registration, plugins,
 caches, package metadata, and generated preferences. Herdr owns its integration.
 The agents area separately owns the global `AGENTS.md` bridge. Apply, check, and
 remove are local/offline and never install runtimes or copy credentials/databases.
@@ -66,41 +67,84 @@ disables OpenCode update checks, leaving runtime ownership with the host install
 In managed Bash, `ocr` is an alias for `opencode-remote`. Bare `ocr`, `ocr help`
 and `ocr --help` now show usage. **Add `serve` before launch flags** in scripts
 and shortcuts that previously started the server directly.
-Requires Python 3, `dotfiles-secret` from the Bash area, and Tailscale with
+OCR requires Python 3.11+, `dotfiles-secret` from the Bash area, and Tailscale with
 Serve permission for remote access.
+
+### AWS: foreground session
+
+Keep the shell open. Choose one launch command:
 
 ```bash
 ocr serve                      # loopback + Tailscale HTTPS on port 4096
 ocr serve --local -p 4097      # loopback only
 ocr serve --profile work --port 8080  # use 8080 for both endpoints
-ocr status          # HTTP response and Tailscale mappings
-ocr status -p 8080  # check a custom port
-ocr password        # print the current password for another client
-ocr pw --copy       # alias for ocr password --copy
-ocr rotate          # replace and print the password while stopped
-ocr rotate --copy   # replace and copy while stopped
 ```
 
-For a temporary session on AWS, keep the shell open. `ocr serve` uses the
-current agent profile unless you specify `--profile personal` or `--profile work`.
-`-p` / `--port` accepts 1024–65535 for launch and `status` (default 4096).
-Only one `ocr` server can run at a time, regardless of port.
+`ocr serve` uses the current agent profile unless you specify `--profile personal`
+or `--profile work`. It ignores saved service settings and works without systemd.
+Ctrl+C stops the server and its Tailscale forward. If either exits, the helper
+stops the other. Only one OCR server can run at a time, regardless of port.
 
-Use the HTTPS URL printed by Tailscale in Desktop, username `opencode`, and
-the password printed on first interactive launch. Redirected startup output
-omits the password. `ocr password` and `ocr rotate` print just the password
+### Always-on host: systemd user service
+
+Applying the OpenCode area installs the unit without enabling it. Stop any
+foreground session first. For startup at boot and operation after the last
+logout, check that `Linger=yes`. If needed, run `loginctl enable-linger "$USER"`
+or ask the host administrator to enable lingering for your account.
+
+```bash
+loginctl show-user "$USER" -p Linger
+ocr enable          # start now and whenever the user manager starts
+ocr config          # inspect the saved path and values
+ocr status          # check enablement, process, local HTTP and Serve mapping
+```
+
+Use `ocr start` instead of `ocr enable` to run now without changing enablement.
+On first use, both commands default to the invoking shell's resolved profile,
+port 4096 and Tailscale HTTPS. They save only `profile` (`personal` or `work`),
+`port` (integer) and `local` (boolean) in `~/.config/dotfiles/local/opencode-remote.toml`.
+Later starts reuse those values even from another directory. Explicit flags
+replace only the specified values. Changes restart an active service; repeating
+the same settings leaves it running.
+
+```bash
+ocr start --profile personal --local -p 4097
+ocr start --tailscale  # restore HTTPS, keeping personal and port 4097
+ocr restart            # reuse saved settings
+ocr stop               # keep enablement
+ocr disable            # stop and disable; keep settings and password
+```
+
+### Desktop and password rotation
+
+Use the HTTPS URL from `tailscale serve status` in Desktop with username
+`opencode`. Both workflows share the [host-local bundle](secrets.md) at
+`~/.config/dotfiles/local/secrets/opencode-remote.env`. Retrieve the password
+with `ocr password` or `ocr pw --copy`; the service never logs it.
+
+Stop a foreground session before `ocr rotate` or `ocr rotate --copy`, then
+relaunch it. Rotation automatically stops and restarts a running managed
+service, leaves a stopped one stopped and preserves enablement. Update each
+Desktop client. `ocr password` and `ocr rotate` print just the password
 when piped. `--copy` sends the password without a newline to `clip.exe`
 on WSL or `wl-copy` on Linux. A missing tool prevents rotation. If the
 clipboard command fails after rotation, retry with `ocr password --copy`.
 Set `NO_COLOR=1` to disable terminal colors.
-Ctrl+C stops both processes. If either
-exits, the helper stops the other. Before migrating from `--bg`, stop the old
+
+### Troubleshooting
+
+`ocr config` reads saved settings without creating them. After a failed start
+or rotation, check `ocr status` for actual state and follow the user journal
+with `ocr logs`. Use `ocr status -p 8080` to probe a specific port (`-p` or
+`--port` accepts 1024–65535). If the user manager is unavailable, use a login
+session with a user bus or run `ocr serve`. For work, ensure the `truefoundry`
+bundle is available without interactive shell setup. Fix the reported error,
+then run `ocr start` and retrieve the saved password with `ocr password`.
+
+Before migrating from `--bg`, stop the old
 server and inspect `tailscale serve status`. For an old dedicated HTTPS 4096
 mapping, run `tailscale serve --https=4096 off` once. Both launch modes refuse
 conflicting Serve mappings, including forwards from another port to the selected port.
-
-Both modes use the same [host-local bundle](secrets.md). To rotate, stop
-the server, run `ocr rotate`, restart and update each Desktop client.
 
 ## Reviewed behavior
 
@@ -201,14 +245,20 @@ that root. Unlike the retired trial plugin, it does not rewrite shell/XDG enviro
 ~/dotfiles/dotfiles.sh check opencode
 ~/dotfiles/dotfiles.sh apply opencode
 ~/dotfiles/dotfiles.sh check opencode
+```
+
+Before removal, stop any foreground session. An active or enabled OCR unit
+blocks removal; run `ocr disable` first on the service host.
+
+```bash
 ~/dotfiles/dotfiles.sh remove opencode
 ```
 
 Apply/remove retire only exact symlinks from earlier managed layouts, including
 the v1 TUI overlay, isolated `opencode-v2` trial links, and retired OpenCode
 `pstack/*` links. Unrelated files and links
-are preserved. Removal releases the seven current links, never native configuration,
-the runtime, integration files, credentials, or application data.
+are preserved. Removal releases the managed links but keeps local OCR settings,
+native configuration, the runtime, integration files, credentials and application data.
 
 The previous 2.0.18 trial's runtime under `~/.local/share/opencode-v2-runtime` and
 data under `~/.local/share/opencode-v2/personal` are deliberately retained but unused.

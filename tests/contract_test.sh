@@ -78,7 +78,7 @@ done
 grep -qxF 'area|opencode|optional' "$REPO_DIR/manifests/areas.tsv" || fail 'OpenCode is absent from lean dispatch'
 opencode_package="$REPO_DIR/packages/common/opencode"
 opencode_inventory="$(find "$opencode_package" -type f -printf '%P\n' | LC_ALL=C sort)"
-[[ "$opencode_inventory" == $'.config/dotfiles/opencode/cli.json\n.config/dotfiles/opencode/personal.jsonc\n.config/dotfiles/opencode/runtime/index.js\n.config/dotfiles/opencode/work.jsonc\n.local/bin/opencode-personal\n.local/bin/opencode-remote\n.local/bin/opencode-work\n.local/share/dotfiles/bin/opencode-launch' ]] ||
+[[ "$opencode_inventory" == $'.config/dotfiles/opencode/cli.json\n.config/dotfiles/opencode/personal.jsonc\n.config/dotfiles/opencode/runtime/index.js\n.config/dotfiles/opencode/work.jsonc\n.config/systemd/user/opencode-remote.service\n.local/bin/opencode-personal\n.local/bin/opencode-remote\n.local/bin/opencode-work\n.local/share/dotfiles/bin/opencode-launch' ]] ||
   fail 'OpenCode payload inventory is not exact'
 [[ ! -e "$opencode_package/.local/bin/opencode" &&
   ! -e "$opencode_package/.local/bin/dotfiles-opencode-profile" &&

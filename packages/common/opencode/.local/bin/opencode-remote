@@ -2,6 +2,7 @@
 """Run a profile server and its optional tailnet proxy together."""
 
 import argparse
+from contextlib import contextmanager, ExitStack
 import fcntl
 import http.client
 import json
@@ -17,12 +18,16 @@ import subprocess as sp
 import sys
 import tempfile
 import time
+import tomllib
 from urllib.parse import urlsplit
 
 
 HOME = Path.home()
 CONFIG = HOME / '.config/dotfiles'
-PRIVATE = CONFIG / 'local/secrets'
+LOCAL = CONFIG / 'local'
+SETTINGS = LOCAL / 'opencode-remote.toml'
+UNIT = 'opencode-remote.service'
+PRIVATE = LOCAL / 'secrets'
 BUNDLE = PRIVATE / 'opencode-remote.env'
 HOST = '127.0.0.1'
 DEFAULT_PORT = 4096
@@ -65,24 +70,91 @@ def check_directory(path):
         raise RuntimeError(f'unsafe directory: {path}')
 
 
-def load_password():
+def directories(create=False, private=False):
+    if HOME.resolve() != HOME:
+        raise RuntimeError('HOME must be canonical')
+    check_directory(HOME)
+    for path in (HOME / '.config', CONFIG, LOCAL, PRIVATE):
+        if path == PRIVATE and not private:
+            break
+        if create:
+            path.mkdir(mode=0o700, exist_ok=True)
+        check_directory(path)
+
+
+@contextmanager
+def locked(directory, wait=0):
+    fd = os.open(directory, os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        deadline = time.monotonic() + wait
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    if directory == LOCAL:
+                        raise RuntimeError('another ocr control operation is in progress') from None
+                    raise RuntimeError('stop ocr serve (Ctrl+C) or run ocr stop first') from None
+                time.sleep(0.1)
+        yield
+    finally:
+        os.close(fd)
+
+
+def read_settings(required=False):
+    try:
+        directories()
+        info = SETTINGS.lstat()
+    except FileNotFoundError:
+        if required:
+            raise RuntimeError('no saved settings; run ocr start first') from None
+        return None
+    if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_nlink != 1
+            or stat.S_IMODE(info.st_mode) != 0o600 or info.st_size > 4096):
+        raise RuntimeError(f'unsafe settings: {SETTINGS}')
+    try:
+        with SETTINGS.open('rb') as source:
+            values = tomllib.load(source)
+    except (ValueError, RecursionError):
+        raise RuntimeError(f'invalid TOML: {SETTINGS}') from None
+    if (values.keys() != {'profile', 'port', 'local'} or values['profile'] not in PROFILES
+            or type(values['port']) is not int or not 1024 <= values['port'] <= 65535
+            or type(values['local']) is not bool):
+        raise RuntimeError(f'invalid settings: {SETTINGS}')
+    return values
+
+
+def settings_text(profile, port, local):
+    return f'profile = "{profile}"\nport = {port}\nlocal = {str(local).lower()}\n'
+
+
+def replace_private(path, text):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+        try:
+            tmp.write(text.encode())
+            tmp.flush()
+            os.replace(tmp.name, path)
+        finally:
+            Path(tmp.name).unlink(missing_ok=True)
+
+
+def validate_bundle():
     info = BUNDLE.lstat()
     if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
             or stat.S_IMODE(info.st_mode) != 0o600 or info.st_size > 100
             or not re.fullmatch(rb'OPENCODE_PASSWORD=[0-9a-f]{64}\n?', BUNDLE.read_bytes())):
         raise RuntimeError(f'invalid password bundle: {BUNDLE}')
+
+
+def load_password():
+    validate_bundle()
     return sp.check_output(['dotfiles-secret', 'exec-env', 'opencode-remote', '--',
                             '/usr/bin/printenv', 'OPENCODE_PASSWORD'], text=True).strip()
 
 
 def generate():
-    with tempfile.NamedTemporaryFile(dir=PRIVATE, delete=False) as tmp:
-        try:
-            tmp.write(f'OPENCODE_PASSWORD={secrets.token_hex(32)}\n'.encode())
-            tmp.flush()
-            os.replace(tmp.name, BUNDLE)
-        finally:
-            Path(tmp.name).unlink(missing_ok=True)
+    replace_private(BUNDLE, f'OPENCODE_PASSWORD={secrets.token_hex(32)}\n')
     return load_password()
 
 
@@ -110,7 +182,40 @@ def exposure(port):
     return list(mappings(json.loads(data), port))
 
 
+def systemctl(action):
+    cmd = ['systemctl', '--user', action]
+    if action != 'daemon-reload':
+        cmd.append(UNIT)
+    if action == 'show':
+        cmd.append('--property=ActiveState,UnitFileState,StatusText')
+    try:
+        return sp.check_output(cmd, text=True, stderr=sp.PIPE, timeout=3 if action == 'show' else 20)
+    except (OSError, sp.SubprocessError):
+        raise RuntimeError(f'systemd user manager unavailable or {action} failed; check ocr logs') from None
+
+
+def service_state():
+    fields = dict(line.split('=', 1) for line in systemctl('show').splitlines() if '=' in line)
+    if not fields.get('ActiveState'):
+        raise RuntimeError('systemd user service state unavailable')
+    enabled = fields.get('UnitFileState') or 'not installed'
+    return fields['ActiveState'], 'disabled' if enabled == 'linked' else enabled, fields.get('StatusText', '')
+
+
 def status(port):
+    try:
+        active, enabled, applied = service_state()
+        row('Service', active)
+        row('Unit', enabled)
+        if active == 'active':
+            row('Running', applied or 'starting')
+    except RuntimeError:
+        row('Service', 'Unavailable · systemd user manager')
+    saved = read_settings()
+    if saved:
+        mode = 'local' if saved['local'] else 'Tailscale HTTPS'
+        row('Saved', f"{saved['profile']} · {mode} · :{saved['port']}")
+    port = port or (saved['port'] if saved else DEFAULT_PORT)
     conn = http.client.HTTPConnection(HOST, port, timeout=2)
     try:
         conn.request('GET', '/api/info')
@@ -127,7 +232,10 @@ def status(port):
     row('Local', color(local_url(port), '36'))
     if not shutil.which('tailscale'):
         return row('Tailscale', color('Unknown · CLI unavailable', '33'))
-    routes = exposure(port)
+    try:
+        routes = exposure(port)
+    except (OSError, ValueError, sp.SubprocessError):
+        return row('Tailscale', color('Unknown · Serve status unavailable', '33'))
     urls = [route for route in routes if route.startswith('http')]
     row('Tailscale', color(', '.join(urls or routes), '36') if routes else 'No mapping')
 
@@ -142,12 +250,31 @@ def resolve_profile():
     return profile
 
 
-def supervise(profile, local, password, port):
+def ready_text(profile, port, local):
+    return f"{profile} :{port} {'local' if local else 'tailscale'}"
+
+
+def owns_listener(pid, port):
+    process = Path('/proc') / str(pid)
+    address = f'0100007F:{port:04X}'
+    sockets = {f'socket:[{fields[9]}]' for line in (process / 'net/tcp').read_text().splitlines()[1:]
+               if (fields := line.split())[1] == address and fields[3] == '0A'}
+    for fd in (process / 'fd').iterdir():
+        try:
+            if os.readlink(fd) in sockets:
+                return True
+        except FileNotFoundError:
+            continue
+    return False
+
+
+def supervise(profile, local, password, port, managed):
     launcher = HOME / '.local/share/dotfiles/bin/opencode-launch'
     row('Profile', profile)
     row('Local', color(local_url(port), '36'))
-    row('Access', 'Local only' if local else 'Tailscale HTTPS · use the URL printed by Serve')
-    print(color('Ctrl+C to stop', '2'), flush=True)
+    row('Access', 'Local only' if local else 'Tailscale HTTPS')
+    if not managed:
+        print(color('Ctrl+C to stop', '2'), flush=True)
     children = []
     stopping = False
 
@@ -158,23 +285,29 @@ def supervise(profile, local, password, port):
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, stop)
     try:
+        notify = os.environ.pop('NOTIFY_SOCKET', None) if managed else None
+        output = sp.DEVNULL if managed else None
         children.append(sp.Popen([launcher, profile, 'serve', '--hostname', HOST, '--port', str(port)],
-                                 env=dict(os.environ, OPENCODE_PASSWORD=password), start_new_session=True))
+                                 env=dict(os.environ, OPENCODE_PASSWORD=password), start_new_session=True,
+                                 stdout=output, stderr=output))
         deadline = time.monotonic() + 60
         while not stopping:
             for child in children:
                 if child.poll() is not None:
                     raise RuntimeError(f'{child.args[0]} exited ({child.returncode})')
-            if not local and len(children) == 1:
-                try:
-                    socket.create_connection((HOST, port), timeout=1).close()
-                except ConnectionRefusedError:
-                    if time.monotonic() > deadline:
-                        raise RuntimeError('server startup timed out')
-                else:
-                    # Serve prints the MagicDNS URL and owns just this foreground mapping.
-                    children.append(sp.Popen(['tailscale', 'serve', f'--https={port}', local_url(port)],
-                                             start_new_session=True))
+            if deadline:
+                if time.monotonic() > deadline:
+                    raise RuntimeError('server startup timed out')
+                if owns_listener(children[0].pid, port):
+                    if not local and len(children) == 1:
+                        children.append(sp.Popen(['tailscale', 'serve', f'--https={port}', local_url(port)],
+                                                 start_new_session=True))
+                    if not notify:
+                        deadline = None
+                    elif local or any(url.startswith('https://') for url in exposure(port)):
+                        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock:
+                            sock.sendto(f'STATUS={ready_text(profile, port, local)}'.encode(), notify)
+                        deadline = None
             time.sleep(0.2)
     finally:
         for child in reversed(children):
@@ -190,17 +323,31 @@ def supervise(profile, local, password, port):
 def parse_args():
     parser = argparse.ArgumentParser(
         prog='ocr', description='OpenCode Remote · Desktop username: opencode',
-        epilog='Foreground: ocr serve [--profile personal|work] [--local] [-p N]')
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog='Foreground: ocr serve [--profile personal|work] [--local] [-p N]\n'
+               'Service: ocr start|enable [--profile personal|work] [--local|--tailscale] [-p N]\n'
+               f'Defaults: current profile, Tailscale HTTPS, port {DEFAULT_PORT}.')
     commands = parser.add_subparsers(dest='action', metavar='command')
     serve = commands.add_parser('serve', allow_abbrev=False, help='run in the foreground (Ctrl+C to stop)')
-    serve.add_argument('--profile', choices=PROFILES, help='default: current profile')
-    serve.add_argument('--local', action='store_true', help='localhost only (default: Tailscale HTTPS)')
+    start = commands.add_parser('start', allow_abbrev=False, help='save settings and start now')
+    enable = commands.add_parser('enable', allow_abbrev=False, help='enable at login and start now')
+    commands.add_parser('stop', help='stop without changing enablement')
+    commands.add_parser('disable', help='stop and disable, keeping settings')
+    commands.add_parser('restart', help='restart with saved settings')
+    commands.add_parser('config', help='show saved service settings')
+    commands.add_parser('logs', help='follow the service journal')
+    commands.add_parser('_service')
     probe = commands.add_parser('status', help='check the server and Tailscale URL')
-    for command in (serve, probe):
-        command.add_argument('-p', '--port', type=int, metavar='N',
-                             help=f'port (1024–65535, default: {DEFAULT_PORT})')
+    for command in (serve, start, enable):
+        command.add_argument('--profile', choices=PROFILES, help='override the saved or current profile')
+        access = command.add_mutually_exclusive_group()
+        access.add_argument('--local', action='store_true', default=None, help='localhost only')
+        if command != serve:
+            access.add_argument('--tailscale', action='store_false', dest='local', help='use Tailscale HTTPS')
+    for command in (serve, start, enable, probe):
+        command.add_argument('-p', '--port', type=int, metavar='N', help='port (1024–65535)')
     password = commands.add_parser('password', aliases=['pw'], help='show the Desktop password')
-    rotate = commands.add_parser('rotate', help='generate a new password while stopped')
+    rotate = commands.add_parser('rotate', help='replace the password and restore a running service')
     for command in (password, rotate):
         command.add_argument('--copy', action='store_true', help='copy instead of printing')
     if sys.argv[1:] in ([], ['help']):
@@ -216,10 +363,86 @@ def parse_args():
     return args
 
 
-def main():
-    args = parse_args()
-    if args.action == 'status':
-        return status(args.port or DEFAULT_PORT)
+def launch_settings(args, saved=None):
+    saved = saved or {}
+    return dict(profile=args.profile or saved.get('profile') or resolve_profile(),
+                port=args.port or saved.get('port', DEFAULT_PORT),
+                local=args.local if args.local is not None else saved.get('local', False))
+
+
+def start_service(action, quiet=False):
+    expected = ready_text(**read_settings(required=True))
+    systemctl(action)
+    deadline = time.monotonic() + 75
+    while True:
+        active, enabled, applied = service_state()
+        if active != 'active':
+            raise RuntimeError(f'service is {active}; check ocr logs')
+        if applied == expected:
+            break
+        if time.monotonic() >= deadline:
+            raise RuntimeError('service not ready; check ocr logs')
+        time.sleep(0.2)
+    if not quiet:
+        row('Service', f'{active} · {enabled}')
+
+
+def control(args):
+    if args.action in ('stop', 'disable'):
+        systemctl('stop')
+        if args.action == 'disable':
+            link = HOME / '.config/systemd/user' / UNIT
+            target = link.readlink() if link.is_symlink() else None
+            try:
+                systemctl('disable')
+            finally:
+                if target and not os.path.lexists(link):
+                    link.symlink_to(target)
+                    systemctl('daemon-reload')
+        return
+    saved = read_settings(required=args.action == 'restart')
+    systemctl('daemon-reload')
+    active, enabled, applied = service_state()
+    if active not in ('active', 'activating') and PRIVATE.exists():
+        check_directory(PRIVATE)
+        with locked(PRIVATE):
+            pass
+    if args.action == 'restart':
+        return start_service('restart')
+    settings = launch_settings(args, saved)
+    changed = settings != saved
+    if changed:
+        replace_private(SETTINGS, settings_text(**settings))
+        row('Saved', str(SETTINGS))
+    if args.action == 'enable' and enabled != 'enabled':
+        systemctl('enable')
+    if active == 'active' and applied == ready_text(**settings):
+        return row('Service', 'already active')
+    start_service('restart' if active in ('active', 'activating') else 'start')
+
+
+def rotate(clipboard):
+    try:
+        running = service_state()[0] in ('active', 'activating')
+    except RuntimeError:
+        running = None
+    if running:
+        systemctl('stop')
+    try:
+        with locked(PRIVATE, wait=5 if running else 0):
+            if os.path.lexists(BUNDLE):
+                validate_bundle()
+            password = generate()
+    finally:
+        if running:
+            try:
+                start_service('start', quiet=True)
+            except RuntimeError as error:
+                raise RuntimeError(f'restart failed: {error}; retrieve the saved password with ocr password') from None
+    show_password(password, clipboard)
+
+
+def credentials(args):
     clipboard = None
     if getattr(args, 'copy', False):
         tool = 'clip.exe' if 'microsoft' in os.uname().release.lower() else 'wl-copy'
@@ -228,48 +451,65 @@ def main():
             raise RuntimeError(f'{tool} is required for --copy')
     if not shutil.which('dotfiles-secret'):
         raise RuntimeError('dotfiles-secret required; install the Bash package')
-    if HOME.resolve() != HOME:
-        raise RuntimeError('HOME must be canonical')
-    check_directory(HOME)
-    for path in (HOME / '.config', CONFIG, CONFIG / 'local', PRIVATE):
-        if args.action != 'password':
-            path.mkdir(mode=0o700, exist_ok=True)
-        check_directory(path)
+    directories(create=args.action == 'rotate', private=True)
     if args.action == 'password':
         if not os.path.lexists(BUNDLE):
             raise RuntimeError('no password yet; run ocr serve first')
         return show_password(load_password(), clipboard)
 
-    # Serialize startup and rotation even before the server binds its port.
-    lock = os.open(PRIVATE, os.O_DIRECTORY | os.O_NOFOLLOW)
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        raise RuntimeError('stop opencode-remote first') from None
-    if args.action == 'rotate':
-        if os.path.lexists(BUNDLE):
-            load_password()  # Never overwrite an unsafe or unrelated file.
-        return show_password(generate(), clipboard)
-    profile = args.profile or resolve_profile()
-    port = args.port or DEFAULT_PORT
+    with locked(LOCAL):
+        rotate(clipboard)
+
+
+def launch(profile, local, port, managed):
     with socket.socket() as probe:
         probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             probe.bind((HOST, port))
         except OSError:
             raise RuntimeError(f'cannot bind {local_url(port)}; free the port or choose another with --port') from None
-    if args.local and not shutil.which('tailscale') and Path('/run/tailscale/tailscaled.sock').exists():
+    if local and not shutil.which('tailscale') and Path('/run/tailscale/tailscaled.sock').exists():
         raise RuntimeError('cannot verify Serve mappings: tailscale CLI missing')
-    if (not args.local or shutil.which('tailscale')) and exposure(port):
+    if (not local or shutil.which('tailscale')) and exposure(port):
         raise RuntimeError(f'conflicting Tailscale mapping for :{port}; inspect tailscale serve status')
     existing = os.path.lexists(BUNDLE)
     password = load_password() if existing else generate()
-    if not existing and sys.stdout.isatty():
+    if not managed and not existing and sys.stdout.isatty():
         row('Username', 'opencode')
         row('Password', password)
-    elif not existing:
+    elif not managed and not existing:
         print('Password generated. Run opencode-remote password to display it.', flush=True)
-    supervise(profile, args.local, password, port)
+    supervise(profile, local, password, port, managed)
+
+
+def main():
+    args = parse_args()
+    if args.action == 'status':
+        return status(args.port)
+    if args.action == 'config':
+        row('Settings', str(SETTINGS))
+        saved = read_settings()
+        return print(settings_text(**saved).rstrip() if saved else 'No saved settings')
+    if args.action == 'logs':
+        os.execlp('journalctl', 'journalctl', '--user', '-u', UNIT, '-f')
+    if args.action in ('password', 'rotate'):
+        return credentials(args)
+    if args.action in ('serve', '_service'):
+        managed = args.action == '_service'
+        settings = read_settings(required=True) if managed else launch_settings(args)
+        if not shutil.which('dotfiles-secret'):
+            raise RuntimeError('dotfiles-secret required; install the Bash package')
+        directories(create=True, private=True)
+        with ExitStack() as lifetime:
+            if managed:
+                lifetime.enter_context(locked(PRIVATE))
+            else:
+                with locked(LOCAL):
+                    lifetime.enter_context(locked(PRIVATE))
+            return launch(**settings, managed=managed)
+    directories(create=True)
+    with locked(LOCAL):
+        control(args)
 
 
 if __name__ == '__main__':

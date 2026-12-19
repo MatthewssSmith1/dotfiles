@@ -82,7 +82,7 @@ validate_opencode_payload() {
   local expected actual source
   [[ "$PROFILE_ENTRY_KIND" == packages && "${PACKAGES[*]}" == common/opencode ]] ||
     die 'OpenCode closure must contain only common/opencode'
-  expected=$'.config/dotfiles/opencode/cli.json\n.config/dotfiles/opencode/personal.jsonc\n.config/dotfiles/opencode/runtime/index.js\n.config/dotfiles/opencode/work.jsonc\n.local/bin/opencode-personal\n.local/bin/opencode-remote\n.local/bin/opencode-work\n.local/share/dotfiles/bin/opencode-launch'
+  expected=$'.config/dotfiles/opencode/cli.json\n.config/dotfiles/opencode/personal.jsonc\n.config/dotfiles/opencode/runtime/index.js\n.config/dotfiles/opencode/work.jsonc\n.config/systemd/user/opencode-remote.service\n.local/bin/opencode-personal\n.local/bin/opencode-remote\n.local/bin/opencode-work\n.local/share/dotfiles/bin/opencode-launch'
   actual="$(printf '%s\n' "${LEAN_TARGET_PATHS[@]}" | LC_ALL=C sort)"
   [[ "$actual" == "$expected" ]] || die 'OpenCode package payload inventory is not exact'
   for source in "${LEAN_TARGET_SOURCES[@]}"; do
@@ -134,13 +134,29 @@ apply_opencode() {
   log_success "applied optional OpenCode area for profile '$SELECTED_PROFILE'"
 }
 
+guard_opencode_remote_removal() {
+  local unit=opencode-remote.service state
+  local hint='run ocr disable before removing OpenCode'
+  [[ ! -L "$HOME/.config/systemd/user/default.target.wants/$unit" ]] || die "$hint"
+  local private="$HOME/.config/dotfiles/local/secrets"
+  if [[ -d "$private" && ! -L "$private" ]]; then
+    flock -n "$private" true || die "stop ocr serve or $hint"
+  fi
+  command -v systemctl >/dev/null || return 0
+  state="$(systemctl --user is-enabled "$unit" 2>/dev/null || true)"
+  case "$state" in enabled|enabled-runtime) die "$hint" ;; esac
+  state="$(systemctl --user is-active "$unit" 2>/dev/null || true)"
+  case "$state" in active|activating|reloading|deactivating) die "$hint" ;; esac
+}
+
 remove_opencode() {
   register_opencode_area
   validate_opencode_payload
   lean_preflight_area remove
+  guard_opencode_remote_removal
   remove_opencode_legacy_links
   ((${#LEAN_ATTACHMENT_PATHS[@]} == 0 && ${#LEAN_JSON_PATHS[@]} == 0)) ||
     die 'OpenCode remove bypasses guarded teardown but guarded resources are registered'
   lean_remove_stow
-  log_success 'removed exact managed OpenCode profile and launcher links'
+  log_success 'removed exact managed OpenCode profile, launcher and service links'
 }
