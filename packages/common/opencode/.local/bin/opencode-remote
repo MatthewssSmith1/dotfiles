@@ -26,6 +26,7 @@ PRIVATE = CONFIG / 'local/secrets'
 BUNDLE = PRIVATE / 'opencode-remote.env'
 HOST = '127.0.0.1'
 DEFAULT_PORT = 4096
+PROFILES = ('personal', 'work')
 
 
 def local_url(port):
@@ -131,11 +132,17 @@ def status(port):
     row('Tailscale', color(', '.join(urls or routes), '36') if routes else 'No mapping')
 
 
-def supervise(local, password, port):
+def resolve_profile():
     profile = os.environ.get('DOTFILES_AGENT_PROFILE', os.getenv('DOTFILES_LAUNCH_PROFILE', 'auto'))
     if profile == 'auto':
         profile = sp.check_output(['/usr/bin/python3', '-I', CONFIG / 'bash/profiles.py', 'resolve'],
                                   text=True).strip()
+    if profile not in PROFILES:
+        raise RuntimeError('expected profile personal or work')
+    return profile
+
+
+def supervise(profile, local, password, port):
     launcher = HOME / '.local/share/dotfiles/bin/opencode-launch'
     row('Profile', profile)
     row('Local', color(local_url(port), '36'))
@@ -180,52 +187,57 @@ def supervise(local, password, port):
                     child.wait()
 
 
-def main():
+def parse_args():
     parser = argparse.ArgumentParser(
-        description='Start OpenCode with Tailscale HTTPS. Ctrl+C stops both.',
-        formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog='Commands:\n  status         Check the server and Tailscale URL\n'
-               '  password, pw   Show the current Desktop password\n'
-               '  rotate         Generate a new password while stopped\n\n'
-               'Desktop username: opencode. Both modes share one password.')
-    parser.add_argument('-p', '--port', type=int, metavar='N',
-                        help=f'port for launch or status (1024–65535, default: {DEFAULT_PORT})')
-    parser.add_argument('--local', action='store_true', help='serve on localhost only')
-    parser.add_argument('--copy', action='store_true', help='copy instead of printing (password or rotate)')
-    parser.add_argument('action', nargs='?', choices=['password', 'pw', 'rotate', 'status'], metavar='command')
+        prog='ocr', description='OpenCode Remote · Desktop username: opencode',
+        epilog='Foreground: ocr serve [--profile personal|work] [--local] [-p N]')
+    commands = parser.add_subparsers(dest='action', metavar='command')
+    serve = commands.add_parser('serve', allow_abbrev=False, help='run in the foreground (Ctrl+C to stop)')
+    serve.add_argument('--profile', choices=PROFILES, help='default: current profile')
+    serve.add_argument('--local', action='store_true', help='localhost only (default: Tailscale HTTPS)')
+    probe = commands.add_parser('status', help='check the server and Tailscale URL')
+    for command in (serve, probe):
+        command.add_argument('-p', '--port', type=int, metavar='N',
+                             help=f'port (1024–65535, default: {DEFAULT_PORT})')
+    password = commands.add_parser('password', aliases=['pw'], help='show the Desktop password')
+    rotate = commands.add_parser('rotate', help='generate a new password while stopped')
+    for command in (password, rotate):
+        command.add_argument('--copy', action='store_true', help='copy instead of printing')
+    if sys.argv[1:] in ([], ['help']):
+        parser.print_help()
+        parser.exit()
+    if sys.argv[1].startswith('-') and sys.argv[1] not in ('-h', '--help'):
+        parser.error('use ocr serve before foreground options, e.g. ocr serve --local')
     args = parser.parse_args()
     if args.action == 'pw':
         args.action = 'password'
-    if args.port is not None:
-        if args.action not in (None, 'status'):
-            parser.error('--port is only valid for launch or status')
-        if not 1024 <= args.port <= 65535:
-            parser.error('--port must be between 1024 and 65535')
-    port = args.port or DEFAULT_PORT
-    if args.local and args.action:
-        parser.error('--local is a launch option')
+    if getattr(args, 'port', None) is not None and not 1024 <= args.port <= 65535:
+        parser.error('--port must be between 1024 and 65535')
+    return args
+
+
+def main():
+    args = parse_args()
+    if args.action == 'status':
+        return status(args.port or DEFAULT_PORT)
     clipboard = None
-    if args.copy:
-        if args.action not in ('password', 'rotate'):
-            parser.error('--copy requires password or rotate')
+    if getattr(args, 'copy', False):
         tool = 'clip.exe' if 'microsoft' in os.uname().release.lower() else 'wl-copy'
         clipboard = shutil.which(tool)
         if not clipboard:
             raise RuntimeError(f'{tool} is required for --copy')
-    if args.action == 'status':
-        return status(port)
     if not shutil.which('dotfiles-secret'):
         raise RuntimeError('dotfiles-secret required; install the Bash package')
     if HOME.resolve() != HOME:
         raise RuntimeError('HOME must be canonical')
     check_directory(HOME)
     for path in (HOME / '.config', CONFIG, CONFIG / 'local', PRIVATE):
-        if not args.action or args.action == 'rotate':
+        if args.action != 'password':
             path.mkdir(mode=0o700, exist_ok=True)
         check_directory(path)
     if args.action == 'password':
         if not os.path.lexists(BUNDLE):
-            raise RuntimeError('no password yet; launch opencode-remote first')
+            raise RuntimeError('no password yet; run ocr serve first')
         return show_password(load_password(), clipboard)
 
     # Serialize startup and rotation even before the server binds its port.
@@ -238,6 +250,8 @@ def main():
         if os.path.lexists(BUNDLE):
             load_password()  # Never overwrite an unsafe or unrelated file.
         return show_password(generate(), clipboard)
+    profile = args.profile or resolve_profile()
+    port = args.port or DEFAULT_PORT
     with socket.socket() as probe:
         probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
@@ -255,7 +269,7 @@ def main():
         row('Password', password)
     elif not existing:
         print('Password generated. Run opencode-remote password to display it.', flush=True)
-    supervise(args.local, password, port)
+    supervise(profile, args.local, password, port)
 
 
 if __name__ == '__main__':

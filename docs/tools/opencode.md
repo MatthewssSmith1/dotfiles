@@ -63,15 +63,16 @@ disables OpenCode update checks, leaving runtime ownership with the host install
 
 ## Remote Desktop access
 
-From a managed Bash shell, `ocr` starts `opencode-remote` with the selected
-agent profile. Direct invocation uses the inherited profile or directory rules.
+In managed Bash, `ocr` is an alias for `opencode-remote`. Bare `ocr`, `ocr help`
+and `ocr --help` now show usage. **Add `serve` before launch flags** in scripts
+and shortcuts that previously started the server directly.
 Requires Python 3, `dotfiles-secret` from the Bash area, and Tailscale with
 Serve permission for remote access.
 
 ```bash
-ocr                 # OpenCode on loopback + foreground Tailscale HTTPS
-ocr --local         # loopback only
-ocr --port 8080     # use 8080 for both loopback and Tailscale HTTPS
+ocr serve                      # loopback + Tailscale HTTPS on port 4096
+ocr serve --local -p 4097      # loopback only
+ocr serve --profile work --port 8080  # use 8080 for both endpoints
 ocr status          # HTTP response and Tailscale mappings
 ocr status -p 8080  # check a custom port
 ocr password        # print the current password for another client
@@ -80,9 +81,10 @@ ocr rotate          # replace and print the password while stopped
 ocr rotate --copy   # replace and copy while stopped
 ```
 
-`-p` / `--port` accepts 1024–65535 for launch (including `--local`) and
-`status`. Each invocation defaults to 4096. Only one `ocr` server can run
-at a time, regardless of port. `pw` is shorthand for `password`.
+For a temporary session on AWS, keep the shell open. `ocr serve` uses the
+current agent profile unless you specify `--profile personal` or `--profile work`.
+`-p` / `--port` accepts 1024–65535 for launch and `status` (default 4096).
+Only one `ocr` server can run at a time, regardless of port.
 
 Use the HTTPS URL printed by Tailscale in Desktop, username `opencode`, and
 the password printed on first interactive launch. Redirected startup output

@@ -459,9 +459,9 @@ if HOME="$themed" PATH="$themed/.local/bin:/usr/bin:/bin" FAKE_OPENCODE_VERSION=
 fi
 
 # Exercise the supervisor with real loopback sockets but no host Serve changes.
-HOME="$themed" DOTFILES_AGENT_PROFILE=personal PATH="$themed/.local/bin:$REPO_DIR/packages/common/bash/.local/bin:/usr/bin:/bin" \
+env -i HOME="$themed" DOTFILES_AGENT_PROFILE=personal PATH="$themed/.local/bin:$REPO_DIR/packages/common/bash/.local/bin:/usr/bin:/bin" \
   python3 -I - <<'PY'
-import os, socket, subprocess as sp, time
+import os, signal, socket, subprocess as sp, time
 from pathlib import Path
 
 home = Path.home()
@@ -479,9 +479,10 @@ if sys.argv[1] == '--version':
 assert sys.argv[1:] == ['serve', '--hostname', '127.0.0.1', '--port', os.environ['PORT']]
 assert len(os.environ['OPENCODE_PASSWORD']) == 64
 s = socket.socket()
+s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 s.bind(('127.0.0.1', int(sys.argv[-1])))
 s.listen()
-Path.home().joinpath('started').touch()
+Path.home().joinpath('started').write_text(os.environ['DOTFILES_LAUNCH_PROFILE'])
 while True: s.accept()[0].close()
 ''')
 ts = bin / 'tailscale'
@@ -495,43 +496,65 @@ exec sleep 30
 ''')
 ts.chmod(0o755)
 os.environ.update(PORT=str(port), MAP='{}')
-os.environ.pop('OPENCODE_PASSWORD', None)
-def run(*args, ok=True):
+manager = bin / 'systemctl'
+manager.write_text('#!/bin/sh\ntouch "$HOME/manager-called"\nexit 1\n')
+manager.chmod(0o755)
+def run(*args, ok=True, combined=False):
     result = sp.run([remote, *args], capture_output=True, timeout=5)
     assert (result.returncode == 0) == ok, result.stderr
-    return result.stdout.strip()
+    return (result.stdout + result.stderr if combined else result.stdout).strip()
 
 bundle = home / '.config/dotfiles/local/secrets/opencode-remote.env'
+before = set(home.rglob('*'))
+for args in ((), ('help',), ('--help',)):
+    usage = run(*args)
+    assert b'usage' in usage.lower() and b'serve' in usage
+assert set(home.rglob('*')) == before
+for args in (('--local',), ('-p', '4097'), ('--port', '4097')):
+    assert b'serve' in run(*args, ok=False, combined=True)
+run('serve', '--profile', 'auto', ok=False)
+run('serve', '--copy', ok=False)
+run('status', '--local', ok=False)
 for invalid in ('0', '1023', '65536', 'abc'):
     run('status', '-p', invalid, ok=False)
+    run('serve', '--port', invalid, ok=False)
 for action in ('pw', 'password', 'rotate'):
     run(action, '--port', '4096', ok=False)
 assert not bundle.exists()
 with socket.socket() as busy:
     busy.bind(('127.0.0.1', port))
-    run('--local', '-p', str(port), ok=False)
+    assert b'bind' in run('serve', '--local', '-p', str(port), ok=False, combined=True)
 os.environ['MAP'] = '{"Foreground":{"id":{"TCP":{"443":{"TCPForward":"127.0.0.1:%d"}}}}}' % port
 assert f'TCP forward to :{port}'.encode() in run('status', '-p', str(port))
-run('--local', '-p', str(port), ok=False)
+assert b'mapping' in run('serve', '--local', '-p', str(port), ok=False, combined=True)
 os.environ['MAP'] = '{"TCP":{"443":{"TCPForward":"127.0.0.1:8443"}}}'
 proxy = home / 'proxy'
-for args, marker in [(['--local'], home / 'started'), ([], proxy)]:
-    proc = sp.Popen([remote, '--port', str(port), *args], stdout=sp.PIPE)
+started = home / 'started'
+os.environ.update(DOTFILES_AGENT_PROFILE='work', TFY_API_KEY='fixture-work-key')
+for args, marker, profile in [(['--local', '--profile', 'personal'], started, 'personal'), ([], proxy, 'work')]:
+    started.unlink(missing_ok=True)
+    proc = sp.Popen([remote, 'serve', '--port', str(port), *args], stdout=sp.PIPE, stderr=sp.STDOUT)
     try:
         for _ in range(100):
             if marker.exists() or proc.poll() is not None: break
             time.sleep(.05)
         assert marker.exists() and proxy.exists() == (not args)
+        assert started.read_text() == profile
         if args:
             first = run('password')
             assert len(first) == 64 and bundle.stat().st_mode & 0o777 == 0o600
-        run('rotate', ok=False)
-        run('--local', '-p', '8080', ok=False)
+        assert b'stop' in run('rotate', ok=False, combined=True).lower()
+        run('serve', '--local', '-p', '8080', ok=False)
         assert run('pw') == run('password') == first
+        assert first not in run('status', '-p', str(port), combined=True)
+        assert first not in run('help', combined=True)
     finally:
-        proc.terminate()
+        proc.send_signal(signal.SIGINT if args else signal.SIGTERM)
         output, _ = proc.communicate(timeout=8)
-        assert proc.returncode == 0 and first not in output and b'\x1b[' not in output
+    assert proc.returncode == 0 and first not in output and b'\x1b[' not in output
+    with socket.socket() as released:
+        released.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        released.bind(('127.0.0.1', port))
 assert not Path('/proc', proxy.read_text().strip()).exists()
 bundle.chmod(0o644)
 run('rotate', ok=False)
