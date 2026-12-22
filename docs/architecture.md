@@ -8,7 +8,7 @@ Configuration separates pinned upstream baselines, Ubuntu portability adapters, 
 
 ## Areas
 
-The manifest defines seven default-ready areas: Git, tools, Bash, Neovim, agents, Herdr, and desktop. OpenCode is an explicit optional area. Every area uses the lean engine. Desktop is native Omarchy ownership and validation-only on Ubuntu. Default removal combines package-only derivation with recorded ownership; the retired state namespace is never interpreted as ownership.
+The manifest defines seven default-ready areas: Git, tools, Bash, Neovim, agents, Herdr, and desktop. OpenCode is an explicit optional area. Every area uses the lean engine. Desktop is native Omarchy ownership and validation-only on Ubuntu. Default removal combines package-only derivation with recorded ownership.
 
 ## Ownership
 

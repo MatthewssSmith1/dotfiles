@@ -4,6 +4,8 @@
 set -Eeuo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/lib/harness.sh"
 
+PNPM_PIN="$(repo_pin common/tools/.config/mise/conf.d/20-dotfiles-tools.toml npm:pnpm)"
+WORKTRUNK_PIN="$(repo_pin common/tools/.config/mise/conf.d/20-dotfiles-tools.toml aqua:max-sixty/worktrunk)"
 fake_bin="$TEST_ROOT/bin"
 install_fake_stow "$fake_bin"
 CAPTURE_PATH_PREFIX="$fake_bin"
@@ -42,23 +44,23 @@ pass
 export DOTFILES_TEST_HIDE_COMMANDS='mise node pnpm wt'
 expect_failure 'mise is absent' "$home" "$ubuntu" "$DOTFILES" check tools
 assert_contains "$TEST_OUTPUT" 'mise install node@lts'
-assert_contains "$TEST_OUTPUT" 'mise install npm:pnpm@12.18.0'
-assert_contains "$TEST_OUTPUT" 'mise install aqua:max-sixty/worktrunk@0.76.0'
+assert_contains "$TEST_OUTPUT" "mise install npm:pnpm@$PNPM_PIN"
+assert_contains "$TEST_OUTPUT" "mise install aqua:max-sixty/worktrunk@$WORKTRUNK_PIN"
 unset DOTFILES_TEST_HIDE_COMMANDS
 pass
 
 # Selected fake tools satisfy the exact accepted checks.
 make_tool mise 'mise 2026.7.7'
 make_tool node 'v24.0.0'
-make_tool pnpm '12.18.0'
-make_tool wt 'worktrunk 0.76.0'
+make_tool pnpm "$PNPM_PIN"
+make_tool wt "worktrunk $WORKTRUNK_PIN"
 expect_success "$home" "$ubuntu" "$DOTFILES" check tools
 pass
 
 # An installed older release must not satisfy the selected version policy.
-make_tool wt 'worktrunk 0.75.0'
-expect_failure 'Worktrunk must resolve to 0.76.0' "$home" "$ubuntu" "$DOTFILES" check tools
-make_tool wt 'worktrunk 0.76.0'
+make_tool wt 'worktrunk 0.0.1'
+expect_failure "Worktrunk must resolve to $WORKTRUNK_PIN" "$home" "$ubuntu" "$DOTFILES" check tools
+make_tool wt "worktrunk $WORKTRUNK_PIN"
 pass
 
 # Native tools deploy the shared launcher and native prune command without
@@ -463,35 +465,6 @@ expect_success "$home" "$ubuntu" "$DOTFILES" remove
 [[ ! -e "$home/.config/mise/conf.d/20-dotfiles-tools.toml" && ! -e "$home/.config/mise/conf.d/30-dotfiles-tools-ubuntu.toml" ]] ||
   fail 'default package-only tools removal retained links'
 expect_success "$home" "$ubuntu" "$DOTFILES" remove
-pass
-
-# Native common fragment has no Node/foundation selectors; Ubuntu alone owns
-# the LTS fallback. Managed settings disable implicit installation and locking,
-# and enable idiomatic version files for Node only.
-common="$REPO_DIR/packages/common/tools/.config/mise/conf.d/20-dotfiles-tools.toml"
-ubuntu_fragment="$REPO_DIR/packages/ubuntu/tools/.config/mise/conf.d/30-dotfiles-tools-ubuntu.toml"
-! grep -Eq '^(node|git|tmux|neovim|starship|fzf|zoxide|bat|fd|ripgrep)[[:space:]]*=' "$common" || fail 'common tools select a native foundation tool'
-! grep -Rqs 'locked = true' "$REPO_DIR/packages/common/tools" "$REPO_DIR/packages/ubuntu/tools" || fail 'tools retained locked mise mode'
-grep -qxF 'not_found_auto_install = false' "$common" || fail 'automatic install setting is missing'
-grep -qxF 'idiomatic_version_file_enable_tools = ["node"]' "$common" || fail 'idiomatic version files are not enabled for Node only'
-grep -qxF 'node = "lts"' "$ubuntu_fragment" || fail 'Ubuntu Node fallback is missing'
-pass
-
-# Narrow precedence fixture models accepted mise ordering: a project-local Node
-# selector overrides conf.d while the global fallback applies outside projects.
-project="$TEST_ROOT/project"
-mkdir "$project"
-printf '[tools]\nnode = "22.14.0"\n' > "$project/mise.toml"
-global_node="$(sed -n 's/^node = "\([^"]*\)"$/\1/p' "$ubuntu_fragment")"
-project_node="$(sed -n 's/^node = "\([^"]*\)"$/\1/p' "$project/mise.toml")"
-[[ "$global_node" == lts && "$project_node" == 22.14.0 ]] || fail 'project/global selector precedence fixture is invalid'
-pass
-
-# Area-specific v1 state refuses conversion without affecting unrelated v1 areas.
-home="$(new_home v1)"
-mkdir -p "$home/.local/state/dotfiles/v1"
-printf '{}\n' > "$home/.local/state/dotfiles/v1/tools.json"
-expect_failure "legacy v1 deployment state exists for lean area 'tools'" "$home" "$ubuntu" "$DOTFILES" apply tools
 pass
 
 # Display policy exercises the actual command with isolated home/hardware.

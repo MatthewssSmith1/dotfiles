@@ -285,14 +285,6 @@ expect_failure 'partial, malformed' "$home" "$ubuntu" "$DOTFILES" remove git
 assert_file "$home/.local/state/dotfiles/v2/git.json"
 pass
 
-# Retired v1 Git ownership is never adopted by the lean area.
-home="$(new_home v1)"
-mkdir -p "$home/.local/state/dotfiles/v1"
-printf '{}\n' > "$home/.local/state/dotfiles/v1/git.json"
-expect_failure "legacy v1 deployment state exists for lean area 'git'" "$home" "$ubuntu" "$DOTFILES" apply git
-[[ ! -e "$home/.local/state/dotfiles/v2" ]] || fail 'v1 refusal wrote lean state'
-pass
-
 # Check remains non-mutating and foreign Git environment is rejected.
 home="$(new_home check)"
 expect_failure "lean ownership state is absent for area 'git'" "$home" "$ubuntu" "$DOTFILES" check git

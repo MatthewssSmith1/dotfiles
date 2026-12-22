@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-runtime="$HOME/.local/share/mise/installs/aqua-ogulcancelik-herdr/0.9.5/herdr"
-[[ -x "$runtime" ]] || { printf 'herdr: install mise aqua:ogulcancelik/herdr@0.9.5\n' >&2; exit 127; }
+# The deployed mise fragment is the only record of the selected version.
+version="$(sed -n -E 's|^"aqua:ogulcancelik/herdr" = "([^"]+)"$|\1|p' \
+  "$HOME/.config/mise/conf.d/50-dotfiles-herdr-ubuntu.toml" 2>/dev/null || true)"
+runtime="$HOME/.local/share/mise/installs/aqua-ogulcancelik-herdr/$version/herdr"
+[[ -n "$version" && -x "$runtime" ]] || {
+  printf 'herdr: runtime missing; install it with: mise install aqua:ogulcancelik/herdr%s\n' "${version:+@$version}" >&2
+  exit 127
+}
 theme="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/theme/ubuntu/current/herdr.toml"
 # An explicit caller override wins (including deployment's isolated config check).
 if [[ ! -v HERDR_CONFIG_PATH && -x "$HOME/.local/bin/dotfiles-theme" &&

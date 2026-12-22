@@ -108,6 +108,19 @@ tracked_temp_path_index() {
   return 1
 }
 
+# Print the version a repository mise fragment selects. The fragments are the
+# only place a managed tool version is written; everything else reads them.
+mise_pin() {
+  local fragment="$1" tool="$2" line root
+  root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
+  while IFS= read -r line; do
+    [[ "$line" =~ ^\"([^\"]+)\"\ =\ \"([0-9][0-9A-Za-z.+-]*)\"$ && "${BASH_REMATCH[1]}" == "$tool" ]] || continue
+    printf '%s' "${BASH_REMATCH[2]}"
+    return 0
+  done < "$root/packages/$fragment"
+  die "no exact version for $tool in packages/$fragment"
+}
+
 # Git records only the executable bit; group and other bits follow the umask of
 # whoever cloned, so they carry no meaning for repository payloads.
 payload_mode_ok() {
@@ -274,24 +287,6 @@ resolve_link() {
   else
     realpath -m -- "$(dirname -- "$path")/$value"
   fi
-}
-
-known_link() {
-  local path="$1"
-  local expected="$2"
-  local value
-  local lexical
-  local resolved
-
-  [[ -L "$path" ]] || return 1
-  value="$(readlink -- "$path")"
-  if [[ "$value" == /* ]]; then
-    lexical="$(realpath -m -s -- "$value")"
-  else
-    lexical="$(realpath -m -s -- "$(dirname -- "$path")/$value")"
-  fi
-  resolved="$(resolve_link "$path")"
-  [[ "$lexical" == "$expected" && "$resolved" == "$expected" ]]
 }
 
 sha256_file() {

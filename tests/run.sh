@@ -20,7 +20,6 @@ fail() {
 readonly TEST_FILES=(
   "$TEST_DIR/contract_test.sh"
   "$TEST_DIR/cli_test.sh"
-  "$TEST_DIR/upstream_test.sh"
   "$TEST_DIR/lean_engine_test.sh"
   "$TEST_DIR/host_test.sh"
   "$TEST_DIR/git_test.sh"
@@ -48,7 +47,7 @@ readonly TEST_FILES=(
 
 # Start historically long suites first; every other suite follows in canonical
 # order. RUN_FILES derives from TEST_FILES, so the lists cannot diverge.
-readonly -a LONG_SUITES=(shell_test.sh desktop_test.sh nvim_test.sh git_test.sh agents_test.sh)
+readonly -a LONG_SUITES=(desktop_test.sh host_test.sh shell_test.sh git_test.sh herdr_test.sh)
 RUN_FILES=()
 for suite_name in "${LONG_SUITES[@]}"; do
   [[ -f "$TEST_DIR/$suite_name" ]] || fail "LONG_SUITES lists an unknown suite: $suite_name"

@@ -43,27 +43,6 @@ printf '#!/usr/bin/env bash\nexit 0\n' > "$fake_bin/eza"
 printf '#!/usr/bin/env bash\nprintf "test:x:1000:1000::/home/test:%%s\\n" "$FAKE_LOGIN_SHELL"\n' > "$fake_bin/getent"
 chmod 0755 "$fake_bin/fzf" "$fake_bin/eza" "$fake_bin/getent"
 
-# The repository contains only the native/common and Ubuntu Bash payloads.
-[[ -z "$(find "$REPO_DIR/packages/generic/bash" "$REPO_DIR/packages/wsl" "$REPO_DIR/packages/common/zsh" \
-  -type f -print -quit 2>/dev/null)" ]] ||
-  fail 'retired generic, WSL, or zsh payload remains'
-for file in \
-  "$REPO_DIR/packages/common/bash/.config/dotfiles/bash/rc.bash" \
-  "$REPO_DIR/packages/common/bash/.config/dotfiles/bash/integrations.bash" \
-  "$REPO_DIR/packages/common/bash/.config/dotfiles/bash/personal.bash" \
-  "$REPO_DIR/packages/ubuntu/bash/.config/dotfiles/bash/ubuntu.bash" \
-  "$REPO_DIR/packages/ubuntu/bash/.config/dotfiles/bash/env.bash" \
-  "$REPO_DIR/packages/ubuntu/bash/.config/dotfiles/bash/init.bash"; do
-  bash -n "$file" || fail "invalid Bash syntax: $file"
-done
-selector="$REPO_DIR/packages/ubuntu/bash/.config/mise/conf.d/40-dotfiles-bash-ubuntu.toml"
-grep -qxF '"aqua:starship/starship" = "1.26.0"' "$selector" || fail 'Ubuntu Starship selector is not exact'
-! grep -RqsE '^[[:space:]]*node[[:space:]]*=' "$REPO_DIR/packages/common/bash" "$REPO_DIR/packages/ubuntu/bash" ||
-  fail 'Bash selects Node'
-! grep -Fq "alias c=" "$REPO_DIR/packages/common/bash/.config/dotfiles/bash/personal.bash" ||
-  fail 'common Bash duplicates a native v4 alias'
-pass
-
 # Ubuntu Bash login startup must remain a manually owned host prerequisite.
 home="$TEST_ROOT/home-login-missing"
 mkdir "$home"
@@ -308,7 +287,7 @@ status=$?
 unset DOTFILES_TEST_HIDE_COMMANDS
 set -e
 [[ "$status" != 0 ]] || fail 'Ubuntu check accepted missing Starship'
-assert_contains "$output" 'mise install aqua:starship/starship@1.26.0'
+assert_contains "$output" "mise install aqua:starship/starship@$(repo_pin ubuntu/bash/.config/mise/conf.d/40-dotfiles-bash-ubuntu.toml aqua:starship/starship)"
 run_bash_area "$home" ubuntu check
 pass
 

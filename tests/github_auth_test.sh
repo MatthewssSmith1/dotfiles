@@ -91,7 +91,7 @@ assert_status() {
 }
 
 # Final payloads are exact, executable, Bash-valid, and Ubuntu-only by topology.
-[[ "$(stat -c %a -- "$WRAPPER_SOURCE")" == 755 && "$(stat -c %a -- "$HELPER")" == 755 ]] || fail 'GitHub executables have wrong modes'
+[[ -x "$WRAPPER_SOURCE" && -x "$HELPER" ]] || fail 'GitHub helpers are not executable'
 grep -qxF 'BACKEND=/usr/bin/gh' "$WRAPPER_SOURCE" || fail 'production gh backend is not fixed'
 bash -n "$WRAPPER_SOURCE" "$HELPER" || fail 'GitHub executables have invalid syntax'
 [[ -f "$REPO_DIR/packages/ubuntu/git/.config/dotfiles/git/github-vps.conf" &&

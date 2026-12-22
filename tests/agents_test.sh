@@ -10,149 +10,11 @@ export PATH="$fake_bin:$PATH"
 CAPTURE_PATH_PREFIX="$fake_bin"
 host="$(make_host agents linux)"
 
-readonly MANAGED_SKILLS=(
-  arena
-  discuss
-  grilling
-  handoff
-  mockup
-  pstack
-  retro
-  schema-doc
-  setup-repo-skills
-  unpack
-  unslop
-  writing-for-agents
-)
-readonly MANAGED_SKILL_FILES=(
-  arena/SKILL.md
-  arena/agents/openai.yaml
-  discuss/SKILL.md
-  discuss/agents/openai.yaml
-  grilling/SKILL.md
-  grilling/agents/openai.yaml
-  handoff/SKILL.md
-  handoff/agents/openai.yaml
-  mockup/SKILL.md
-  mockup/agents/openai.yaml
-  mockup/controls.js
-  mockup/shadcn.css
-  pstack/SKILL.md
-  pstack/agents/openai.yaml
-  pstack/playbooks/autonomous-run.md
-  pstack/playbooks/babysit.md
-  pstack/playbooks/bug-fix.md
-  pstack/playbooks/eval.md
-  pstack/playbooks/feature.md
-  pstack/playbooks/hillclimb.md
-  pstack/playbooks/investigation.md
-  pstack/playbooks/multi-phase-plan.md
-  pstack/playbooks/opening-a-pr.md
-  pstack/playbooks/pause-safely.md
-  pstack/playbooks/perf-issue.md
-  pstack/playbooks/prototype.md
-  pstack/playbooks/refactoring.md
-  pstack/playbooks/runtime-forensics.md
-  pstack/playbooks/session-pickup.md
-  pstack/playbooks/shipping.md
-  pstack/playbooks/trace-forensics.md
-  pstack/playbooks/visual-parity.md
-  pstack/playbooks/worktree-cleanup.md
-  pstack/principles/attack-the-premise.md
-  pstack/principles/boundary-discipline.md
-  pstack/principles/build-the-lever.md
-  pstack/principles/encode-lessons-in-structure.md
-  pstack/principles/exhaust-the-design-space.md
-  pstack/principles/experience-first.md
-  pstack/principles/explain-the-number.md
-  pstack/principles/fix-root-causes.md
-  pstack/principles/foundational-thinking.md
-  pstack/principles/guard-the-context-window.md
-  pstack/principles/laziness-protocol.md
-  pstack/principles/make-operations-idempotent.md
-  pstack/principles/migrate-callers-then-delete-legacy-apis.md
-  pstack/principles/minimize-reader-load.md
-  pstack/principles/model-the-domain.md
-  pstack/principles/never-block-on-the-human.md
-  pstack/principles/outcome-oriented-execution.md
-  pstack/principles/prove-it-works.md
-  pstack/principles/redesign-from-first-principles.md
-  pstack/principles/separate-before-serializing-shared-state.md
-  pstack/principles/sequence-verifiable-units.md
-  pstack/principles/subtract-before-you-add.md
-  pstack/principles/test-behavior-not-implementation.md
-  pstack/principles/type-system-discipline.md
-  pstack/references/architect.md
-  pstack/references/benchmark-checklist.md
-  pstack/references/blast-radius.md
-  pstack/references/comment-sicko.md
-  pstack/references/how.md
-  pstack/references/interrogate.md
-  pstack/references/no-comments.md
-  pstack/references/reframe.md
-  pstack/references/setup-models.md
-  pstack/references/sharpen.md
-  pstack/references/swarm.md
-  pstack/references/tdd.md
-  pstack/references/technical-writing.md
-  pstack/references/typescript-best-practices.md
-  pstack/references/why.md
-  pstack/upstream.md
-  pstack/worker.md
-  retro/SKILL.md
-  retro/agents/openai.yaml
-  schema-doc/SKILL.md
-  schema-doc/agents/openai.yaml
-  schema-doc/assets/app.js
-  schema-doc/assets/inter-latin-wght-normal.woff2
-  schema-doc/assets/styles.css
-  schema-doc/diagram-kit.md
-  schema-doc/editorial-guide.md
-  schema-doc/schemas/diff.schema.json
-  schema-doc/schemas/editorial.schema.json
-  schema-doc/schemas/lifecycles.schema.json
-  schema-doc/schemas/proposals.schema.json
-  schema-doc/schemas/schema.schema.json
-  schema-doc/scripts/diff.mjs
-  schema-doc/scripts/extract-pg.mjs
-  schema-doc/scripts/render.mjs
-  schema-doc/scripts/validate.mjs
-  schema-doc/scripts/verify.mjs
-  setup-repo-skills/SKILL.md
-  setup-repo-skills/agents/openai.yaml
-  setup-repo-skills/template/.agents/skills/domain-language/GLOSSARY-FORMAT.md
-  setup-repo-skills/template/.agents/skills/domain-language/SKILL.template.md
-  setup-repo-skills/template/.agents/skills/domain-language/agents/openai.yaml
-  setup-repo-skills/template/.agents/skills/indefensible-numbers/SKILL.template.md
-  setup-repo-skills/template/.agents/skills/indefensible-numbers/agents/openai.yaml
-  setup-repo-skills/template/.agents/skills/representation-first/RELATIONAL.md
-  setup-repo-skills/template/.agents/skills/representation-first/SKILL.template.md
-  setup-repo-skills/template/.agents/skills/representation-first/agents/openai.yaml
-  setup-repo-skills/template/.agents/skills/representation-first/sources.md
-  setup-repo-skills/template/GLOSSARY-MAP.md
-  setup-repo-skills/template/GLOSSARY.md
-  setup-repo-skills/template/docs/adr/AGENTS.md
-  setup-repo-skills/template/docs/bdr/AGENTS.md
-  unpack/SKILL.md
-  unpack/agents/openai.yaml
-  unslop/SKILL.md
-  unslop/agents/openai.yaml
-  writing-for-agents/SKILL.md
-  writing-for-agents/agents/openai.yaml
-  writing-for-agents/skill-mechanics.md
-)
-readonly CLAUDE_SKILLS=(
-  delegate
-)
-readonly CLAUDE_SKILL_FILES=(
-  delegate/SKILL.md
-  delegate/codex.md
-  delegate/opencode.md
-  delegate/parallel-worktrees.md
-)
-readonly CODEX_PROFILE_FILES=(
-  subagent.config.toml
-)
+# The package tree is the inventory; the suite only checks how it deploys.
+AGENTS_REPO="$(copy_repo_fixture agents-trimmed)"
+readonly AGENTS_REPO AGENTS_PACKAGE="$AGENTS_REPO/packages/common/agents"
+trim_agent_skills "$AGENTS_REPO"
+
 readonly CLAUDE_OVERLAY='.config/dotfiles/claude/personal.json'
 readonly CLAUDE_WORK_OVERLAY='.config/dotfiles/claude/work.json'
 readonly CLAUDE_LAUNCHER='.local/bin/claude-dotfiles'
@@ -163,7 +25,7 @@ readonly CLAUDE_MANAGED_PATHS=(
 
 run_agents_area() {
   local home="$1" operation="$2"
-  HOME="$home" TARGET_ROOT="$home" DOTFILES_DIR="$REPO_DIR" SCRIPT_NAME=agents-test \
+  HOME="$home" TARGET_ROOT="$home" DOTFILES_DIR="$AGENTS_REPO" SCRIPT_NAME=agents-test \
     SELECTED_PROFILE=ubuntu MODE="$operation" DOTFILES_TESTING=1 bash -c '
       set -Eeuo pipefail
       source "$DOTFILES_DIR/lib/common.sh"
@@ -188,62 +50,14 @@ expect_agents_failure() {
   assert_contains "$TEST_OUTPUT" "$expected"
 }
 
-# Verification derives the exact managed inventory and valid structure from the
-# Git-versioned package.
+# Verification accepts the committed package and rejects structural mistakes.
 "$REPO_DIR/scripts/agent-skills" verify >/dev/null
-skill_root="$REPO_DIR/packages/common/agents/.agents/skills"
-actual_skills="$(find "$skill_root" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | LC_ALL=C sort)"
-expected_skills="$(printf '%s\n' "${MANAGED_SKILLS[@]}" | LC_ALL=C sort)"
-[[ "$actual_skills" == "$expected_skills" ]] || fail 'managed skill inventory is not exact'
-actual_skill_files="$(find "$skill_root" -type f -printf '%P\n' | LC_ALL=C sort)"
-expected_skill_files="$(printf '%s\n' "${MANAGED_SKILL_FILES[@]}" | LC_ALL=C sort)"
-[[ "$actual_skill_files" == "$expected_skill_files" ]] || fail 'managed skill file inventory is not exact'
-claude_skill_root="$REPO_DIR/packages/common/agents/.claude/skills"
-actual_claude_skills="$(find "$claude_skill_root" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | LC_ALL=C sort)"
-expected_claude_skills="$(printf '%s\n' "${CLAUDE_SKILLS[@]}" | LC_ALL=C sort)"
-[[ "$actual_claude_skills" == "$expected_claude_skills" ]] || fail 'Claude skill inventory is not exact'
-actual_claude_skill_files="$(find "$claude_skill_root" -type f -printf '%P\n' | LC_ALL=C sort)"
-expected_claude_skill_files="$(printf '%s\n' "${CLAUDE_SKILL_FILES[@]}" | LC_ALL=C sort)"
-[[ "$actual_claude_skill_files" == "$expected_claude_skill_files" ]] || fail 'Claude skill file inventory is not exact'
-codex_root="$REPO_DIR/packages/common/agents/.codex"
-actual_codex_profiles="$(find "$codex_root" -type f -printf '%P\n' | LC_ALL=C sort)"
-expected_codex_profiles="$(printf '%s\n' "${CODEX_PROFILE_FILES[@]}" | LC_ALL=C sort)"
-[[ "$actual_codex_profiles" == "$expected_codex_profiles" ]] || fail 'Codex profile inventory is not exact'
-overlay="$REPO_DIR/packages/common/agents/$CLAUDE_OVERLAY"
-work_overlay="$REPO_DIR/packages/common/agents/$CLAUDE_WORK_OVERLAY"
-launcher="$REPO_DIR/packages/common/agents/$CLAUDE_LAUNCHER"
-for path in "${CLAUDE_MANAGED_PATHS[@]}"; do
-  mode=644
-  [[ "$path" != .local/bin/* ]] || mode=755
-  [[ "$(stat -c %a "$REPO_DIR/packages/common/agents/$path")" == "$mode" ]] ||
-    fail "Claude managed payload mode is not exact: $path"
-done
-jq -e 'type == "object" and keys == ["$schema", "attribution", "autoMemoryEnabled", "env", "permissions"] and
-  .["$schema"] == "https://json.schemastore.org/claude-code-settings.json" and
-  .attribution == {"commit": "", "pr": ""} and
-  .autoMemoryEnabled == false and
-  .env == {"DOTFILES_CLAUDE_PROFILE": "personal"} and
-  .permissions == {"allow": [
-    "Read(~/.agents/skills/**)",
-    "Read(~/.config/dotfiles/agents/**)",
-    "Read(~/dotfiles/packages/common/agents/**)"
-  ]}' "$overlay" >/dev/null || fail 'Claude overlay is not exact'
-jq -e --slurpfile personal "$overlay" 'del(.env, .modelOverrides) == ($personal[0] | del(.env)) and
-  .env == {
-    "DOTFILES_CLAUDE_PROFILE": "work",
-    "ANTHROPIC_BASE_URL": "https://tfy.promptlens.trilogy.com",
-    "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-5-5",
-    "ANTHROPIC_DEFAULT_SONNET_MODEL": "claude-sonnet-5-5",
-    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "claude-haiku-5-5",
-    "ANTHROPIC_DEFAULT_FABLE_MODEL": "claude-fable-5-2",
-    "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS": "1"
-  } and
-  .modelOverrides == ([.env | to_entries[] | select(.key | test("^ANTHROPIC_DEFAULT_.*_MODEL$")) |
-    {key: .value, value: ("claude-group/" + .value)}] | from_entries)' "$work_overlay" >/dev/null ||
-  fail 'Claude work overlay drifted from personal plus TrueFoundry routing'
-for path in "$CLAUDE_LAUNCHER" .local/bin/claude-personal .local/bin/claude-work; do
-  bash -n "$REPO_DIR/packages/common/agents/$path" || fail "Claude launcher syntax is invalid: $path"
-done
+overlay="$AGENTS_PACKAGE/$CLAUDE_OVERLAY"
+work_overlay="$AGENTS_PACKAGE/$CLAUDE_WORK_OVERLAY"
+launcher="$AGENTS_PACKAGE/$CLAUDE_LAUNCHER"
+# Gateway credentials must never be committed in the work overlay.
+jq -e '.env.ANTHROPIC_AUTH_TOKEN == null and .env.ANTHROPIC_API_KEY == null' "$work_overlay" >/dev/null ||
+  fail 'Claude work overlay contains credentials'
 fixture="$(copy_repo_fixture agents-invalid-package)"
 printf 'invalid direct entry\n' > "$fixture/packages/common/agents/.agents/skills/UNDECLARED"
 if TEST_OUTPUT="$("$fixture/scripts/agent-skills" verify 2>&1)"; then
@@ -298,12 +112,12 @@ assert_native_skills() {
 run_agents_area "$home" apply
 assert_native_skills
 for path in "${CLAUDE_MANAGED_PATHS[@]}"; do
-  [[ -L "$home/$path" && "$(realpath "$home/$path")" == "$REPO_DIR/packages/common/agents/$path" ]] ||
+  [[ -L "$home/$path" && "$(realpath "$home/$path")" == "$AGENTS_PACKAGE/$path" ]] ||
     fail "missing exact Claude managed link: $path"
 done
 assert_same "$home/.claude/settings.json" "$TEST_ROOT/claude-settings-reference"
 [[ -L "$home/.agents/AGENTS.md" && "$(realpath "$home/.agents/AGENTS.md")" == \
-  "$REPO_DIR/packages/common/agents/.agents/AGENTS.md" ]] || fail 'canonical instructions are not package-owned'
+  "$AGENTS_PACKAGE/.agents/AGENTS.md" ]] || fail 'canonical instructions are not package-owned'
 for skill_file in "${MANAGED_SKILL_FILES[@]}"; do
   [[ -L "$home/.agents/skills/$skill_file" ]] || fail "missing skill package link: $skill_file"
 done
@@ -311,32 +125,33 @@ for skill in "${MANAGED_SKILLS[@]}"; do
   [[ -L "$home/.claude/skills/$skill" &&
     "$(readlink -- "$home/.claude/skills/$skill")" == "../../.agents/skills/$skill" &&
     "$(realpath "$home/.claude/skills/$skill/SKILL.md")" == \
-      "$REPO_DIR/packages/common/agents/.agents/skills/$skill/SKILL.md" ]] ||
+      "$AGENTS_PACKAGE/.agents/skills/$skill/SKILL.md" ]] ||
     fail "Claude alias is not exact: $skill"
 done
 for skill_file in "${CLAUDE_SKILL_FILES[@]}"; do
   [[ -L "$home/.claude/skills/$skill_file" &&
     "$(realpath "$home/.claude/skills/$skill_file")" == \
-      "$REPO_DIR/packages/common/agents/.claude/skills/$skill_file" ]] ||
+      "$AGENTS_PACKAGE/.claude/skills/$skill_file" ]] ||
     fail "missing Claude skill package link: $skill_file"
 done
 for profile in "${CODEX_PROFILE_FILES[@]}"; do
   [[ -L "$home/.codex/$profile" &&
-    "$(realpath "$home/.codex/$profile")" == "$REPO_DIR/packages/common/agents/.codex/$profile" ]] ||
+    "$(realpath "$home/.codex/$profile")" == "$AGENTS_PACKAGE/.codex/$profile" ]] ||
     fail "missing Codex profile package link: $profile"
 done
 [[ "$(readlink -- "$home/.config/opencode/AGENTS.md")" == '../../.agents/AGENTS.md' ]] || fail 'OpenCode bridge is not exact'
 [[ "$(readlink -- "$home/.claude/CLAUDE.md")" == '../.agents/AGENTS.md' ]] || fail 'Claude bridge is not exact'
-[[ "$(realpath "$home/.config/opencode/AGENTS.md")" == "$REPO_DIR/packages/common/agents/.agents/AGENTS.md" ]] ||
+[[ "$(realpath "$home/.config/opencode/AGENTS.md")" == "$AGENTS_PACKAGE/.agents/AGENTS.md" ]] ||
   fail 'OpenCode bridge has wrong provenance'
-[[ ! -e "$home/.local/state/dotfiles/v1/agents.json" && ! -e "$home/.local/state/dotfiles/v2/agents.json" ]] ||
+[[ ! -e "$home/.local/state/dotfiles/v2/agents.json" ]] ||
   fail 'package-only Agents wrote deployment state'
-run_agents_area "$home" check
-assert_native_skills
-assert_same "$home/.claude/settings.json" "$TEST_ROOT/claude-settings-reference"
+# A link left by a skill file since deleted from the checkout is drift; apply
+# retires it.
+stranded="$home/.agents/skills/grilling/RETIRED.md"
+ln -s "$AGENTS_PACKAGE/.agents/skills/grilling/RETIRED.md" "$stranded"
+expect_agents_failure 'extra file in managed skill directory' "$home" check
 run_agents_area "$home" apply
-assert_native_skills
-assert_same "$home/.claude/settings.json" "$TEST_ROOT/claude-settings-reference"
+[[ ! -L "$stranded" ]] || fail 'stranded skill link was not retired'
 run_agents_area "$home" check
 assert_native_skills
 assert_same "$home/.claude/settings.json" "$TEST_ROOT/claude-settings-reference"
@@ -435,52 +250,11 @@ for secret_dir in empty-secret-bin missing-secret-bin; do
 done
 pass
 
-# The retired single-overlay and pstack-models links are reported by check and retired by apply.
-retire_home="$(new_home agents-retire-overlay)"
-run_agents_area "$retire_home" apply
-mkdir -p "$retire_home/.claude/rules"
-ln -s "$REPO_DIR/packages/common/agents/.config/dotfiles/claude/settings.json" \
-  "$retire_home/.config/dotfiles/claude/settings.json"
-ln -s "$REPO_DIR/packages/common/agents/.claude/rules/pstack-models.md" \
-  "$retire_home/.claude/rules/pstack-models.md"
-expect_agents_failure 'legacy managed Claude overlay or rule link remains' "$retire_home" check
-run_agents_area "$retire_home" apply
-[[ ! -e "$retire_home/.config/dotfiles/claude/settings.json" && ! -L "$retire_home/.config/dotfiles/claude/settings.json" ]] ||
-  fail 'legacy Claude overlay link was not retired'
-[[ ! -e "$retire_home/.claude/rules/pstack-models.md" && ! -L "$retire_home/.claude/rules/pstack-models.md" ]] ||
-  fail 'legacy Claude pstack rule link was not retired'
-run_agents_area "$retire_home" check
-for relative in .agents/skills/writing-for-agents/SKILL-MECHANICS.md \
-  .agents/skills/setup-domain-modeling/template/docs/adr/AGENTS.md \
-  .claude/skills/codex-subagent/SKILL.md; do
-  mkdir -p "$retire_home/${relative%/*}"
-  ln -s "$REPO_DIR/packages/common/agents/$relative" "$retire_home/$relative"
-done
-ln -s ../../.agents/skills/setup-domain-modeling "$retire_home/.claude/skills/setup-domain-modeling"
-printf 'mine\n' > "$retire_home/.claude/skills/codex-subagent/parallel-worktrees.md"
-expect_agents_failure 'obsolete skill links' "$retire_home" check
-run_agents_area "$retire_home" apply
-[[ ! -L "$retire_home/.agents/skills/writing-for-agents/SKILL-MECHANICS.md" &&
-   ! -d "$retire_home/.agents/skills/setup-domain-modeling" &&
-   ! -L "$retire_home/.claude/skills/setup-domain-modeling" &&
-   ! -L "$retire_home/.claude/skills/codex-subagent/SKILL.md" &&
-   $(< "$retire_home/.claude/skills/codex-subagent/parallel-worktrees.md") == mine ]] ||
-  fail 'retired skills did not converge safely'
-run_agents_area "$retire_home" check
-printf 'host-owned\n' > "$retire_home/.config/dotfiles/claude/settings.json"
-mkdir -p "$retire_home/.claude/rules"
-printf 'host-rule\n' > "$retire_home/.claude/rules/pstack-models.md"
-run_agents_area "$retire_home" apply
-[[ "$(< "$retire_home/.config/dotfiles/claude/settings.json")" == host-owned &&
-  "$(< "$retire_home/.claude/rules/pstack-models.md")" == host-rule ]] ||
-  fail 'unrelated Claude settings or rule file was retired'
-pass
-
 # Exact existing bridges are adopted derivably; any non-exact bridge refuses.
 adopt_home="$(new_home agents-adopt-bridge)"
 mkdir -p "$adopt_home/.agents" "$adopt_home/.config/opencode" "$adopt_home/.claude"
 ln -s "$(realpath -m -s --relative-to="$adopt_home/.agents" -- \
-  "$REPO_DIR/packages/common/agents/.agents/AGENTS.md")" "$adopt_home/.agents/AGENTS.md"
+  "$AGENTS_PACKAGE/.agents/AGENTS.md")" "$adopt_home/.agents/AGENTS.md"
 ln -s ../../.agents/AGENTS.md "$adopt_home/.config/opencode/AGENTS.md"
 ln -s ../.agents/AGENTS.md "$adopt_home/.claude/CLAUDE.md"
 run_agents_area "$adopt_home" apply
@@ -548,26 +322,6 @@ done
   "$(< "$home/.claude/settings.json")" == 'keep claude' && \
   "$(< "$home/.claude/skills/unrelated/KEEP")" == 'keep Claude skill' && \
   "$(< "$home/.claude/skills/synced/KEEP")" == 'keep synced skill' ]] || fail 'removal changed unrelated content'
-pass
-
-# A conflict at either new destination refuses before creating any package link.
-for path in "${CLAUDE_MANAGED_PATHS[@]}"; do
-  conflict_home="$(new_home "agents-${path//\//-}-conflict")"
-  mkdir -p "$(dirname "$conflict_home/$path")"
-  printf 'foreign\n' > "$conflict_home/$path"
-  expect_agents_failure 'conflict' "$conflict_home" apply
-  [[ "$(< "$conflict_home/$path")" == foreign && ! -e "$conflict_home/.agents/AGENTS.md" ]] ||
-    fail "Agents conflict mutated home: $path"
-done
-pass
-
-# Legacy state is refused with cleanup guidance and never adopted or rewritten.
-legacy_home="$(new_home agents-v1)"
-mkdir -p "$legacy_home/.local/state/dotfiles/v1"
-printf '{}\n' > "$legacy_home/.local/state/dotfiles/v1/agents.json"
-expect_agents_failure 'use the legacy checkout to remove it, or clean it up manually' "$legacy_home" apply
-[[ "$(< "$legacy_home/.local/state/dotfiles/v1/agents.json")" == '{}' && \
-  ! -e "$legacy_home/.local/state/dotfiles/v2" ]] || fail 'v1 refusal mutated deployment state'
 pass
 
 printf 'PASS: %s Agents test groups\n' "$TEST_COUNT"

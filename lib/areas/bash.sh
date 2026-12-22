@@ -6,7 +6,8 @@ readonly BASH_RC_TOKEN='dotfiles managed bash'
 readonly BASH_RC_BLOCK="$BASH_RC_BEGIN
 . \"\$HOME/.config/dotfiles/bash/rc.bash\"
 $BASH_RC_END"
-readonly BASH_STARSHIP_SELECTOR='aqua:starship/starship@1.26.0'
+BASH_STARSHIP_SELECTOR="aqua:starship/starship@$(mise_pin ubuntu/bash/.config/mise/conf.d/40-dotfiles-bash-ubuntu.toml aqua:starship/starship)"
+readonly BASH_STARSHIP_SELECTOR
 
 register_bash_area() {
   local package refresh=false

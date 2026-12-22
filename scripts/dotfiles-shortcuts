@@ -140,26 +140,7 @@ def run_checked(args, cwd, capture=False, env=None):
     return result
 
 
-def upgrade_hashless_state(root):
-    if not (root / "dotfiles.sh").exists():
-        return
-    state = Path.home() / ".local/state/dotfiles/v2/desktop.json"
-    if not state.exists():
-        return
-    try:
-        content = json.loads(state.read_text())
-        version = content.get("version")
-    except (KeyError, TypeError, json.JSONDecodeError):
-        return
-    if version not in (1, 2):
-        return
-    environment = os.environ.copy()
-    environment["DOTFILES_SHORTCUTS_MIGRATE_STATE"] = "1"
-    run_checked([str(root / "dotfiles.sh"), "apply", "desktop"], root, capture=True, env=environment)
-
-
 def _sync(root):
-    upgrade_hashless_state(root)
     data = load_manifest(root / MANIFEST_REL)
     rendered = render(data)
     binding_path = output_paths(root)["binding"]
@@ -186,7 +167,6 @@ def sync(root):
 def mutate(root, change):
     with repository_lock(root):
         check_generated(root)
-        upgrade_hashless_state(root)
         path = root / MANIFEST_REL
         original_manifest = (path.read_bytes(), path.stat().st_mode & 0o777)
         original_outputs = generated_state(root)

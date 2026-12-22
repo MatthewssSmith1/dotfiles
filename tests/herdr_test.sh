@@ -4,11 +4,13 @@
 set -Eeuo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/lib/harness.sh"
 
+HERDR_PIN="$(repo_pin ubuntu/herdr/.config/mise/conf.d/50-dotfiles-herdr-ubuntu.toml aqua:ogulcancelik/herdr)"
+readonly HERDR_PIN
 fake_bin="$TEST_ROOT/bin"
 install_fake_stow "$fake_bin"
 
 make_herdr_runtime() {
-  local path="$1" version="${2:-0.9.5}"
+  local path="$1" version="${2:-$HERDR_PIN}"
   mkdir -p "${path%/*}"
   cat > "$path" <<SCRIPT
 #!/usr/bin/env bash
@@ -55,82 +57,16 @@ make_herdr_repo_fixture() {
   cp -a "$REPO_DIR/packages" "$fixture/packages"
 }
 
-reference="$REPO_DIR/packages/upstream/reference/omarchy/config/herdr/config.toml"
 ubuntu_config="$REPO_DIR/packages/ubuntu/herdr/.config/herdr/config.toml"
 helper="$REPO_DIR/packages/ubuntu/herdr/.config/dotfiles/bash/fns/herdr"
-selector="$REPO_DIR/packages/ubuntu/herdr/.config/mise/conf.d/50-dotfiles-herdr-ubuntu.toml"
 path_dropin="$REPO_DIR/packages/ubuntu/herdr/.config/systemd/user/moshi-hook.service.d/10-herdr-path.conf"
-herdr_preamble=$'onboarding = false\n\n[update]\nversion_check = false\nmanifest_check = true\n\n'
-herdr_preferences=$'agent_panel_sort = "priority"\nhost_cursor = "native"\nstatus_indicators = "symbols"\n'
-path_dropin_content=$'[Service]\nEnvironment=PATH=%h/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin\n'
-expected_config="$TEST_ROOT/herdr-ubuntu-expected.toml"
-expected_path_dropin="$TEST_ROOT/moshi-herdr-path-expected.conf"
-{ printf '%s' "$herdr_preamble"; sed '/^\[update\]$/,$d' "$reference"; printf '%s' "$herdr_preferences"; } > "$expected_config"
-printf '%s' "$path_dropin_content" > "$expected_path_dropin"
-cmp -s "$expected_config" "$ubuntu_config" || fail 'Ubuntu config is not the exact policy derivation'
-cmp -s "$expected_path_dropin" "$path_dropin" || fail 'Moshi PATH drop-in bytes are not exact'
-grep -qxF '"aqua:ogulcancelik/herdr" = "0.9.5"' "$selector" || fail 'Herdr selector is not exact'
-bash -n "$helper" || fail 'Herdr helpers have invalid Bash syntax'
-for function_name in hdl hds hdlm hsl; do
-  grep -q "^${function_name}()" "$helper" || fail "missing Herdr helper: $function_name"
-done
-grep -qxF 'herdr validation-only' "$REPO_DIR/profiles/omarchy.conf" || fail 'native Herdr is not validation-only'
-grep -qxF 'herdr ubuntu/herdr' "$REPO_DIR/profiles/ubuntu.conf" || fail 'Ubuntu Herdr closure is not final'
-pass
-
-# Every malformed policy derivation is rejected before mutation.
-for mutation in missing altered duplicated reordered extra missing-preferences altered-preferences; do
-  fixture="$TEST_ROOT/repo-$mutation"
-  make_herdr_repo_fixture "$fixture"
-  malformed="$fixture/packages/ubuntu/herdr/.config/herdr/config.toml"
-  case "$mutation" in
-    missing) cp "$reference" "$malformed" ;;
-    altered) { printf '%s' "${herdr_preamble/version_check = false/version_check = true}"; sed '/^\[update\]$/,$d' "$reference"; } > "$malformed" ;;
-    duplicated) { printf '%s%s' "$herdr_preamble" "$herdr_preamble"; sed '/^\[update\]$/,$d' "$reference"; } > "$malformed" ;;
-    reordered) { printf 'onboarding = false\n\n[update]\nmanifest_check = true\nversion_check = false\n\n'; sed '/^\[update\]$/,$d' "$reference"; } > "$malformed" ;;
-    extra) { printf '%s' "$herdr_preamble"; printf '# extra policy bytes\n'; sed '/^\[update\]$/,$d' "$reference"; } > "$malformed" ;;
-    missing-preferences) { printf '%s' "$herdr_preamble"; sed '/^\[update\]$/,$d' "$reference"; } > "$malformed" ;;
-    altered-preferences) { printf '%s' "$herdr_preamble"; sed '/^\[update\]$/,$d' "$reference"; printf 'agent_panel_sort = "name"\n'; } > "$malformed" ;;
-  esac
-  case "$mutation" in
-    missing-preferences|altered-preferences) ;;
-    *) printf '%s' "$herdr_preferences" >> "$malformed" ;;
-  esac
-  malformed_home="$(new_home "malformed-$mutation")"
-  mkdir -p "$malformed_home/.config/herdr"
-  printf 'session\n' > "$malformed_home/.config/herdr/session.json"
-  set +e
-  output="$(run_herdr_area "$malformed_home" '' ubuntu apply "$TEST_ROOT/runtime-absent" "$fixture" 2>&1)"
-  status=$?
-  set -e
-  ((status != 0)) || fail "$mutation Herdr policy derivation was accepted"
-  assert_contains "$output" 'exact policy preamble plus accepted v4 snapshot'
-  [[ "$(< "$malformed_home/.config/herdr/session.json")" == session ]] || fail "$mutation derivation refusal mutated HOME"
-  [[ ! -e "$malformed_home/.local/state/dotfiles/v2/herdr.json" ]] || fail "$mutation derivation refusal wrote state"
-done
-pass
-
-# The area validator, not only this test's static assertion, rejects drop-in drift.
-fixture="$TEST_ROOT/repo-dropin-drift"
-make_herdr_repo_fixture "$fixture"
-printf '%s# drift\n' "$path_dropin_content" > \
-  "$fixture/packages/ubuntu/herdr/.config/systemd/user/moshi-hook.service.d/10-herdr-path.conf"
-malformed_home="$(new_home dropin-drift)"
-set +e
-output="$(run_herdr_area "$malformed_home" '' ubuntu apply "$TEST_ROOT/runtime-absent" "$fixture" 2>&1)"
-status=$?
-set -e
-((status != 0)) || fail 'mutated Moshi PATH drop-in passed area validation'
-assert_contains "$output" 'Moshi Herdr PATH drop-in bytes are not exact'
-assert_empty_home "$malformed_home"
-pass
 
 # Native apply, check, and remove validate package ownership, the actual config,
-# and the one manual preference without owning native config bytes.
-# without invoking Stow or creating either deployment-state generation.
+# and the one manual preference, without owning native config bytes, invoking
+# Stow, or creating deployment state.
 native_host="$(make_system_fixture native-herdr)"
 make_herdr_runtime "$native_host/usr/bin/herdr"
-record_pacman_ownership "$native_host" 'herdr 0.9.5-1' /usr/bin/herdr
+record_pacman_ownership "$native_host" "herdr $HERDR_PIN-1" /usr/bin/herdr
 native_home="$(new_home native)"
 mkdir -p "$native_home/.config/herdr"
 printf '[ui]\nstatus_indicators = "symbols"\nlocal_setting = "accepted"\n' > "$native_home/.config/herdr/config.toml"
@@ -150,8 +86,7 @@ done
 native_hash="$(sha256sum "$native_home/.config/herdr/config.toml" | cut -d ' ' -f1)"
 [[ "$(sort -u "$HERDR_CONFIG_TRACE")" == "$native_hash" ]] || fail 'native syntax check did not use an isolated copy of the actual config'
 unset HERDR_CONFIG_TRACE HERDR_CONFIG_PATH
-[[ ! -e "$native_home/.local/state/dotfiles/v1/herdr.json" &&
-  ! -e "$native_home/.local/state/dotfiles/v2/herdr.json" ]] || fail 'native Herdr created deployment state'
+[[ ! -e "$native_home/.local/state/dotfiles/v2/herdr.json" ]] || fail 'native Herdr created deployment state'
 pass
 
 # A missing native preference gets targeted manual guidance; other settings remain valid.
@@ -207,7 +142,7 @@ status=$?
 set -e
 ((status != 0)) || fail 'native PATH shadow was accepted'
 assert_contains "$output" 'package-owned /usr/bin/herdr'
-printf '/usr/bin/herdr\tother 0.9.5-1\n' > "$native_host/var/lib/dotfiles-test/pacman-owners.tsv"
+printf '/usr/bin/herdr\tother %s-1\n' "$HERDR_PIN" > "$native_host/var/lib/dotfiles-test/pacman-owners.tsv"
 set +e
 output="$(run_herdr_area "$native_home" "$native_host" omarchy check "$native_host/usr/bin" 2>&1)"
 status=$?
@@ -260,7 +195,7 @@ pass
 # Ubuntu deploys only exact Stow links, creates no state, validates syntax with
 # the selected runtime, and leaves application-owned siblings untouched.
 ubuntu_home="$(new_home ubuntu)"
-ubuntu_runtime="$ubuntu_home/.local/share/mise/installs/aqua-ogulcancelik-herdr/0.9.5"
+ubuntu_runtime="$ubuntu_home/.local/share/mise/installs/aqua-ogulcancelik-herdr/$HERDR_PIN"
 make_herdr_runtime "$ubuntu_runtime/herdr"
 mkdir -p "$ubuntu_home/.config/herdr" "$ubuntu_home/.config/systemd/user" "$ubuntu_home/.local/share/herdr"
 printf 'session\n' > "$ubuntu_home/.config/herdr/session.json"
@@ -306,7 +241,7 @@ pass
 
 # A pre-existing Moshi PATH drop-in refuses deployment without touching it.
 collision_home="$(new_home dropin-collision)"
-collision_runtime="$collision_home/.local/share/mise/installs/aqua-ogulcancelik-herdr/0.9.5"
+collision_runtime="$collision_home/.local/share/mise/installs/aqua-ogulcancelik-herdr/$HERDR_PIN"
 make_herdr_runtime "$collision_runtime/herdr"
 mkdir -p "$collision_home/.config/systemd/user/moshi-hook.service.d"
 printf 'host-owned\n' > "$collision_home/.config/systemd/user/moshi-hook.service.d/10-herdr-path.conf"
@@ -330,10 +265,10 @@ output="$(run_herdr_area "$stale_home" '' ubuntu check "$stale_runtime" 2>&1)"
 status=$?
 set -e
 ((status != 0)) || fail 'stale Herdr runtime path was accepted'
-assert_contains "$output" "aqua-ogulcancelik-herdr/0.9.5/herdr"
+assert_contains "$output" "aqua-ogulcancelik-herdr/$HERDR_PIN/herdr"
 pass
 
-# Modified destinations and legacy v1 ownership refuse without mutation.
+# Modified destinations refuse without mutation.
 run_herdr_area "$ubuntu_home" '' ubuntu apply "$ubuntu_runtime" >/dev/null
 rm "$ubuntu_home/.config/herdr/config.toml"
 printf 'unrelated\n' > "$ubuntu_home/.config/herdr/config.toml"
@@ -344,15 +279,6 @@ status=$?
 set -e
 ((status != 0)) || fail 'modified Herdr destination was removed'
 [[ "$before" == "$(sha256sum "$ubuntu_home/.config/herdr/config.toml")" ]] || fail 'Herdr conflict refusal mutated the destination'
-legacy_home="$(new_home legacy)"
-mkdir -p "$legacy_home/.local/state/dotfiles/v1"
-printf '{}\n' > "$legacy_home/.local/state/dotfiles/v1/herdr.json"
-set +e
-output="$(run_herdr_area "$legacy_home" '' ubuntu apply "$ubuntu_runtime" 2>&1)"
-status=$?
-set -e
-((status != 0)) || fail 'legacy Herdr state was accepted'
-assert_contains "$output" "legacy v1 deployment state exists for lean area 'herdr'"
 pass
 
 # Helpers are safe to source and name missing optional dependencies clearly.

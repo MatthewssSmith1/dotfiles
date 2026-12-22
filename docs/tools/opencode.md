@@ -3,7 +3,7 @@
 ## Ownership and runtime
 
 OpenCode is optional and package-only on both Linux profiles. **OpenCode v2 is
-required**; migrated with 2.0.32, current pin 2.1.2 (npm `@opencode/cli`). Dotfiles deploys configuration,
+required**; the runtime (npm `@opencode/cli`) is pinned per host. Dotfiles deploys configuration,
 not an OpenCode installer or updater:
 
 ```text
@@ -237,9 +237,9 @@ Omarchy broadcasts `SIGUSR2` to all `opencode` processes on theme changes. The s
 managed server plugin absorbs that signal so a private server does not terminate;
 the terminal client handles its own palette refresh. Its real directory is resolved
 before loading because plugin roots cannot contain Stow entrypoints resolving outside
-that root. Unlike the retired trial plugin, it does not rewrite shell/XDG environments.
+that root.
 
-## Lifecycle and migration
+## Lifecycle
 
 ```bash
 ~/dotfiles/dotfiles.sh check opencode
@@ -254,10 +254,7 @@ blocks removal; run `ocr disable` first on the service host.
 ~/dotfiles/dotfiles.sh remove opencode
 ```
 
-Apply/remove retire only exact symlinks from earlier managed layouts, including
-the v1 TUI overlay, isolated `opencode-v2` trial links, and retired OpenCode
-`pstack/*` links. Unrelated files and links
-are preserved. Removal releases the managed links but keeps local OCR settings,
+Unrelated files and links are preserved. Removal releases the managed links but keeps local OCR settings,
 native configuration, the runtime, integration files, credentials and application data.
 
 The previous 2.0.18 trial's runtime under `~/.local/share/opencode-v2-runtime` and
@@ -285,3 +282,7 @@ version gate, `models` on a private server, headless TUI startup, and `SIGUSR2`
 survival once the runtime plugin had loaded. The first private-server starts after
 upgrading failed twice with `Location plugins did not finish activating`; later
 starts succeeded.
+
+2.6.6 was checked on Ubuntu in a throwaway home on 2026-12-22: version gate, `models`,
+personal TUI startup, and `SIGUSR2` survival. mise skips npm install scripts, so a fresh
+`mise install` needs the package's `postinstall.mjs` run once before the binary works.

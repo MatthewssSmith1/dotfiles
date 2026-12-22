@@ -129,19 +129,12 @@ lean_area() {
 }
 
 prepare_selected_lean_state() {
-  local area found=false
   LEAN_PROFILE="$SELECTED_PROFILE"
-  for area in "${AREAS[@]}"; do
-    lean_area "$area" || continue
-    found=true
-    LEAN_AREA="$area"
-    lean_refuse_v1_state
-  done
-  [[ "$found" == false ]] || lean_validate_all_state
+  lean_validate_all_state
 }
 
 # Package-only ownership is derived from the active profile. Attachment owners
-# are selected only from v2 state; v1 is never interpreted as lean ownership.
+# are selected only from recorded state.
 select_lean_remove_areas() {
   local explicit_area_count="$1" file base area
   if ((explicit_area_count == 0)); then

@@ -141,6 +141,13 @@ def outputs(repo, colors, slug):
     }
 
 
+def herdr_runtime(repo):
+    # The repository mise fragment is the only record of the selected version.
+    fragment = repo / "packages/ubuntu/herdr/.config/mise/conf.d/50-dotfiles-herdr-ubuntu.toml"
+    version = tomllib.loads(fragment.read_text())["tools"]["aqua:ogulcancelik/herdr"]
+    return Path.home() / f".local/share/mise/installs/aqua-ogulcancelik-herdr/{version}/herdr"
+
+
 def current_matches(current, expected):
     try:
         return (current.is_symlink() and re.fullmatch(r"generation-[\w-]+", os.readlink(current)) and
@@ -214,7 +221,7 @@ def run_locked(command, args, data, themes, config, state):
                 generation = Path(tempfile.mkdtemp(prefix="generation-", dir=root))
                 for name, content in expected.items():
                     atomic(generation / name, content)
-                runtime = Path.home() / ".local/share/mise/installs/aqua-ogulcancelik-herdr/0.9.5/herdr"
+                runtime = herdr_runtime(repo)
                 if runtime.is_file() and (Path.home() / ".config/herdr/config.toml").is_file():
                     with tempfile.TemporaryDirectory(prefix="validate-", dir=root) as temporary_home:
                         env = dict(os.environ, HOME=temporary_home, HERDR_CONFIG_PATH=str(generation / "herdr.toml"),

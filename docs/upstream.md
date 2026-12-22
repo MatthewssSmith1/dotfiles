@@ -1,128 +1,31 @@
 # Upstream Sources
 
-## Source Of Truth
+Ubuntu reuses a few Omarchy files. [`manifests/upstream.tsv`](../manifests/upstream.tsv) records the Omarchy release tag and the exact list of tracked paths with their destinations. Git history provides rollback; the ordinary diff is the review.
 
-Pinned upstream baselines derive from recorded Git commits, not mutable configuration installed on one machine. Omarchy core and the historical Omarchy Neovim snapshot have independent release lifecycles. The active personal Neovim configuration, extras, and lockfile are ordinary Git-tracked preferences outside upstream snapshot validation.
+## Update
 
-Git-backed inputs use immutable commits and source blob identities. During networked synchronization, Git proves that each selected path and blob belongs to the requested commit. The committed manifest then lets offline verification prove that the accepted snapshot still matches those recorded identities and documented transforms. Offline verification does not independently reconstruct or authenticate upstream history when the upstream Git objects are absent.
+```sh
+scripts/upstream sync v4.6.1
+git diff
+```
 
-The released Omarchy Neovim `lazy-lock.json` was preserved as package evidence with its provenance recorded in [Artifacts](artifacts/README.md); it does not gate personal plugin updates.
+`sync` shallow-clones the tag into a temporary directory, renders every listed file, then overwrites the destinations and the recorded tag. A missing upstream path or failed clone stops before the checkout changes. It is the only networked baseline operation: deployment, checks, and shell startup never call it. To track another file, add a row to the manifest.
 
-Use one active tracked baseline. Git history provides rollback; do not retain a directory for every old release.
+Files are byte-exact copies except for two transforms in the script:
 
-## Active Pins
+- Bash `aliases` drops desktop-agent and retired-multiplexer aliases.
+- The Herdr config gains a preamble that disables version checks, loses the pacman `[update]` section, and gains three UI preferences. Change those preferences in `scripts/upstream` as well as in the config; otherwise the next sync reverts them.
 
-The recorded upstream inventory includes Omarchy core, the LazyVim starter, and the Omarchy Neovim overlay in `omarchy-pkgs`. Exact repositories, immutable commits, release identities, blob IDs, transforms, and artifact hashes live in [`manifests/sources.json`](../manifests/sources.json); the accepted core proposal is [`manifests/proposals/2026-12-13-omarchy-v4.6.0-stable.json`](../manifests/proposals/2026-12-13-omarchy-v4.6.0-stable.json). Core is pinned to peeled annotated tag `v4.6.0`'s commit `1b37ae97a9c2f52ed8ad156182f6b6505175d10e`. The independently selected historical package is `omarchy-nvim 2026.9.21-8`; its package identity is recorded on the two Neovim inputs and is not a claim that it matches the core release or personal configuration.
+Copied baselines should stay unedited; put Ubuntu adaptations in `packages/ubuntu/` and personal preferences in `packages/common/`.
 
-There is no standalone Omarchy Neovim repository. The released configuration is assembled from three inputs:
-
-1. The LazyVim starter tree at the pinned commit. The release's PKGBUILD pins this input by tarball checksum; the pinned commit was verified equal to that checksum.
-2. The overlay files tracked in `omarchy-pkgs` under `pkgbuilds/omarchy-nvim/` at the pinned commit (flat files mapped to the install paths in PKGBUILD).
-3. Overlay `lua/config/options.lua`, which replaces the starter file. The manifest records the replaced starter blob as overwrite provenance.
-
-The build timestamp precedes the package merge commit by 53 seconds; the signature follows that commit and the PKGBUILD checksum matches exactly. Its PKGBUILD's starter archive checksum resolves to the recorded immutable starter commit. The build-generated `lazy-lock.json` is committed at [`packages/upstream/nvim/.config/nvim/lazy-lock.json`](../packages/upstream/nvim/.config/nvim/lazy-lock.json). On 2026-12-13 the stable database, package, and detached signature were retrieved and the signature, repository checksum, PKGBUILD identity, starter archive, package metadata, and complete packaged configuration were verified.
-
-The 4.6.0 refresh adopts lazy Bash completion and the updated file picker. Ubuntu uses the portable shell, Readline and curated aliases. Agent dispatch, PATH, session naming and worktree hooks remain host-specific. Herdr's portable adapter uses the transparent tab bar and dark active text, replacing the pacman update section with mise policy. The signed package adds lualine transparency and updates clipboard handling and Monokai provenance. The core Aether template and the package's separate theme plugin inventory remain independent.
-
-## Manifest
-
-The active [`manifests/sources.json`](../manifests/sources.json) records one entry per snapshot file, rather than one entry per source tree. Source-manifest schema v1 supports optional reference destinations, append and overwrite transforms, and artifact records. Each entry records:
-
-- Schema version.
-- Upstream repository URL and immutable commit.
-- Human-readable release identity where applicable.
-- Source path, Git blob ID, and file mode.
-- Destination path and mode.
-- Deterministic append or overwrite assembly metadata, including replaced input identity or exact appended bytes.
-- Output Git blob ID for transformed files.
-- The committed `lazy-lock.json` snapshot path, hash, and provenance record.
-
-The manifest is canonical for exact pins and file inventory.
-
-Source blob IDs are practical verification records, not a claim that the manifest alone proves a blob's path through an unavailable upstream tree. The networked sync operation verifies that relationship before proposing a manifest change; review and this repository's history preserve the accepted mapping afterward.
-
-## Snapshot Scope
-
-The single active snapshot root is `packages/upstream`. It contains:
-
-- `git/.config/git/config` and `starship/.config/starship.toml`, mapped to their XDG home destinations. Git comes from the immutable source commit even when an installed v4 tree does not expose the desired baseline.
-- `nvim/.config/nvim/`, the retained historical snapshot and released lockfile, is evidence rather than a deployed editor payload.
-- `reference/omarchy/config/herdr/config.toml`, the `reference/omarchy/default/bash/` tree excluding the retired tmux helper, and Tokyo Night's `colors.toml`, legacy `neovim.lua`, and v4 `default/themed/neovim.lua.tpl`. These are exact reference inputs, not home payloads.
-- `reference/omarchy/themes/{catppuccin,everforest}/` contains byte-exact palettes and Neovim specs from the same v4.6.0 core pin. Tokyo Night's existing reference inputs remain pinned.
+`dotfiles.sh` warns when a native Omarchy host runs a different core version than the recorded tag. That is a reminder to review, not an error.
 
 ## Portable Theme Catalog
 
-`packages/common/tools/.local/share/dotfiles/themes/catalog.json` is deployed by the tools package. Version 1 has `supported` keyed by `catppuccin`, `everforest`, and `tokyo-night`, each with a relative `colors` path and `neovim` mapping (`plugin`, Lazy plugin `name`, `colorscheme`, optional `background`). `eligible` is the sorted pinned stock-theme directory inventory minus `manifests/hidden-themes.txt`; eligibility does not imply application support. The adjacent `stock.json` records the core commit, its Git `themes` tree object, and the sorted stock directory names. Sync captures raw Git commit, root-tree, and themes-tree objects in `stock-*.raw`. Offline verification rehashes those objects, proves the commit points to the root tree and its `themes` entry, derives directory names from the NUL-delimited tree entries, then checks derived eligibility against the committed exclusions. This proves inventory membership relative to the recorded commit identity; without upstream access, it cannot independently establish that the recorded commit belongs to the remote. A future refresh must review stock additions and explicitly resolve missing/removed supported palettes or mappings.
+`packages/common/tools/.local/share/dotfiles/themes/catalog.json` is maintained by hand. `supported` maps each reviewed theme slug to its palette path and Neovim plugin settings, which must agree with the reviewed mapping in `theme.py`. The adjacent `<slug>/colors.toml` palettes are synchronized copies.
 
-The three deployable `themes/<slug>/colors.toml` files are byte-identical copies of the reference palettes, validated offline. Theme-specific `neovim.lua` files remain exact reference snapshots; the catalog mappings are reviewed interpretations of their Lazy specs. The palette/catalog files are generated by sync, not by theme selection.
+To add a theme: add its `colors.toml` row to the manifest, sync, then add the catalog entry, the `theme.py` mapping, and the Neovim plugin.
 
+## Personal Neovim
 
-Do not commit the complete Omarchy repository or any Neovim plugin cache.
-
-## Synchronization Interface
-
-The implemented interface has separate verification and update modes:
-
-```text
-scripts/upstream verify
-scripts/upstream sync --proposal manifests/proposals/2026-12-13-omarchy-v4.6.0-stable.json
-scripts/upstream sync --proposal manifests/proposals/2026-09-27-omarchy-theme-catalog.json
-```
-
-The proposal records every requested human-readable version, immutable commit, repository, and package identity. Sync refuses version-only inputs and writes a candidate active manifest from the reviewed proposal plus verified source blob data.
-
-`verify` is fully offline and invokes no network-capable operation. It computes Git blob identities directly from committed files, replays append transforms, and verifies complete inventory, modes, destinations, artifact hashes, and recorded pins. Overwrite records verify the accepted output blob and preserve the replaced source identity for review; offline verification does not fetch or authenticate absent upstream history.
-
-`sync` is the only baseline operation allowed to use the network. It accepts only the three exact HTTPS repositories above and fetches proposal commits by immutable 40-character ID with tags disabled, prompts disabled, object checking enabled, and HTTPS as the only production Git protocol. It creates `.upstream-staging.*` beside the active snapshot, verifies each selected Git path, blob, and mode, assembles a candidate snapshot and manifest, preserves the fixed-hash lockfile artifact, and runs offline candidate verification before replacement. Failures before or during candidate verification remove staging and leave the active baseline unchanged. If replacement is interrupted, cleanup restores the old snapshot and manifest together; failed restoration preserves staging and reports its path for manual recovery.
-
-The Bash baseline filters desktop-only and retired multiplexer aliases on Ubuntu. Historical Neovim snapshot transforms and the overlay overwrite for `lua/config/options.lua` describe the former assembled upstream editor, not policy for the personal editor.
-
-Synchronization must never:
-
-- Deploy configuration.
-- Invoke Stow.
-- Update runtime plugins.
-- Touch files under `$HOME` outside the resolved checkout and its same-filesystem staging directory.
-- Run during dotfiles apply/check/remove or shell startup.
-
-Baseline synchronization remains separate from the dotfiles lifecycle; see the [operation matrix](deployment.md#network-boundaries). `check` is read-only and local, while `apply nvim` can provision editor dependencies.
-
-Selected upstream files are committed directly so ordinary Git diffs show baseline changes during review.
-
-## Update Procedure
-
-1. Select explicit stable core and Neovim versions.
-2. Resolve and review each version-to-commit mapping before invoking sync.
-3. For a Neovim package update, download the exact package and signature while available; preserve package metadata and the extraction procedure.
-4. Fetch immutable commits over HTTPS into same-filesystem staging beside the checkout content that will be replaced.
-5. Verify Git path/blob relationships and package evidence.
-6. Assemble only the documented inventory with deterministic transforms.
-7. Generate the candidate manifest, including source and output blob IDs.
-8. Run offline verification against the candidate.
-9. Atomically replace the single active snapshot.
-10. Review ordinary Git diffs before accepting the update.
-11. Test affected profiles and areas separately from synchronization.
-
-## References
-
-- [Omarchy repository](https://github.com/basecamp/omarchy)
-- [Omarchy v4.6.0](https://github.com/basecamp/omarchy/tree/v4.6.0)
-- [Omarchy Git configuration](https://github.com/basecamp/omarchy/blob/v4.6.0/config/git/config)
-- [Omarchy Bash defaults](https://github.com/basecamp/omarchy/tree/v4.6.0/default/bash)
-- [Omarchy Herdr configuration](https://github.com/basecamp/omarchy/blob/v4.6.0/config/herdr/config.toml)
-- [Tokyo Night palette](https://github.com/basecamp/omarchy/blob/v4.6.0/themes/tokyo-night/colors.toml)
-- [Omarchy v4 Neovim theme template](https://github.com/basecamp/omarchy/blob/v4.6.0/default/themed/neovim.lua.tpl)
-- [LazyVim starter](https://github.com/LazyVim/starter)
-- [Omarchy Neovim PKGBUILD and overlay](https://github.com/omacom-io/omarchy-pkgs/tree/master/pkgbuilds/omarchy-nvim)
-- [LazyVim configuration](https://www.lazyvim.org/configuration)
-- [Omarchy manual: Dotfiles](https://learn.omacom.io/2/the-omarchy-manual/65/dotfiles)
-
-## Acceptance Criteria
-
-- Every active snapshot file is listed with source path, commit, blob identity, destination, mode, and any transform.
-- Offline verification succeeds without network access and proves the snapshot matches the accepted manifest.
-- Sync rejects source paths or blobs that do not belong to the supplied immutable commits.
-- A failed sync leaves the active snapshot unchanged.
-- Snapshot changes produce readable Git diffs.
-- Dotfiles apply/check/remove and startup cannot trigger baseline synchronization.
-- Historical package evidence is kept separate from personal `lazy-lock.json` changes.
+The personal editor configuration and its `lazy-lock.json` are ordinary preferences, not upstream snapshots. See [Neovim](tools/neovim.md).
