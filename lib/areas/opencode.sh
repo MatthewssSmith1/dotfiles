@@ -87,9 +87,9 @@ validate_opencode_payload() {
   [[ "$actual" == "$expected" ]] || die 'OpenCode package payload inventory is not exact'
   for source in "${LEAN_TARGET_SOURCES[@]}"; do
     if [[ "$source" == */.local/bin/* || "$source" == */.local/share/dotfiles/bin/* ]]; then
-      [[ "$(stat -c %a -- "$source")" == 755 ]] || die "unexpected OpenCode executable mode: $source"
+      payload_mode_ok "$source" executable || die "unexpected OpenCode executable mode: $source"
     else
-      [[ "$(stat -c %a -- "$source")" == 644 ]] || die "unexpected OpenCode config mode: $source"
+      payload_mode_ok "$source" data || die "unexpected OpenCode config mode: $source"
     fi
   done
   jq empty "$(opencode_source personal.jsonc)" "$(opencode_source cli.json)" \

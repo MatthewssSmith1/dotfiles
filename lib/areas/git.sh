@@ -88,9 +88,9 @@ validate_git_closure() {
   for index in "${!LEAN_TARGET_PATHS[@]}"; do
     relative="${LEAN_TARGET_PATHS[index]}"
     source="${LEAN_TARGET_SOURCES[index]}"
-    mode=644
-    [[ "$relative" != .local/share/dotfiles/bin/dotfiles-github-auth && "$relative" != .local/bin/gh ]] || mode=755
-    [[ "$(stat -c %a -- "$source")" == "$mode" ]] || die "unexpected Git payload mode for $relative"
+    mode=data
+    [[ "$relative" != .local/share/dotfiles/bin/dotfiles-github-auth && "$relative" != .local/bin/gh ]] || mode=executable
+    payload_mode_ok "$source" "$mode" || die "unexpected Git payload mode for $relative"
   done
   if [[ "$SELECTED_PROFILE" == ubuntu ]]; then
     validate_github_vps_source

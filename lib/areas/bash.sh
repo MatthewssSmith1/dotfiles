@@ -52,9 +52,9 @@ validate_bash_closure() {
   for index in "${!LEAN_TARGET_PATHS[@]}"; do
     relative="${LEAN_TARGET_PATHS[index]}"
     source="${LEAN_TARGET_SOURCES[index]}"
-    mode=644
-    case "$relative" in .local/share/dotfiles/bin/*|.local/bin/dotfiles-secret) mode=755 ;; esac
-    [[ "$(stat -c %a -- "$source")" == "$mode" ]] || die "unexpected Bash payload mode for $relative"
+    mode=data
+    case "$relative" in .local/share/dotfiles/bin/*|.local/bin/dotfiles-secret) mode=executable ;; esac
+    payload_mode_ok "$source" "$mode" || die "unexpected Bash payload mode for $relative"
     case "$relative" in *.bash|.local/share/dotfiles/bin/*|.local/bin/dotfiles-secret) bash -n "$source" || die "invalid Bash payload syntax: $relative" ;; esac
   done
 }

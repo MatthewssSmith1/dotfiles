@@ -152,9 +152,9 @@ validate_herdr_closure() {
     for index in "${!LEAN_TARGET_PATHS[@]}"; do
       relative="${LEAN_TARGET_PATHS[index]}"
       source="${LEAN_TARGET_SOURCES[index]}"
-      local mode=644
-      [[ "$relative" != .local/bin/herdr ]] || mode=755
-      [[ "$(stat -c %a -- "$source")" == "$mode" ]] || die "unexpected Ubuntu Herdr payload mode for $relative"
+      local mode=data
+      [[ "$relative" != .local/bin/herdr ]] || mode=executable
+      payload_mode_ok "$source" "$mode" || die "unexpected Ubuntu Herdr payload mode for $relative"
     done
     bash -n "$DOTFILES_DIR/packages/ubuntu/herdr/.config/dotfiles/bash/fns/herdr" || die 'Ubuntu Herdr helpers have invalid Bash syntax'
   fi

@@ -108,6 +108,17 @@ tracked_temp_path_index() {
   return 1
 }
 
+# Git records only the executable bit; group and other bits follow the umask of
+# whoever cloned, so they carry no meaning for repository payloads.
+payload_mode_ok() {
+  local path="$1" kind="$2"
+  case "$kind" in
+    executable) [[ -x "$path" ]] ;;
+    data) [[ ! -x "$path" ]] ;;
+    *) die "invalid payload mode kind: $kind" ;;
+  esac
+}
+
 # Canonical EUID-ownership test for paths dotfiles is about to trust.
 path_owned_by_euid() {
   [[ "$(stat -c %u -- "$1")" == "$EUID" ]]

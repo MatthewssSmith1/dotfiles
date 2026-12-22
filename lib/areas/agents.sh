@@ -75,9 +75,9 @@ validate_agents_closure() {
       "$relative" == .local/bin/claude-work ]] ||
       die "Agents package has an out-of-area target: $relative"
     if [[ "$relative" == .local/bin/claude-* ]]; then
-      [[ "$(stat -c %a -- "$source")" == 755 ]] || die "unexpected Agents payload mode: $relative"
+      payload_mode_ok "$source" executable || die "unexpected Agents payload mode: $relative"
     else
-      [[ "$(stat -c %a -- "$source")" == 644 ]] || die "unexpected Agents payload mode: $relative"
+      payload_mode_ok "$source" data || die "unexpected Agents payload mode: $relative"
     fi
   done
   overlay="$DOTFILES_DIR/packages/common/agents/.config/dotfiles/claude/personal.json"

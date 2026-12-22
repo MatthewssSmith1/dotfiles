@@ -125,7 +125,7 @@ validate_desktop_shortcuts() {
   fragment="$package/$DESKTOP_BINDINGS_FRAGMENT"
   launcher="$package/$DESKTOP_SHORTCUTS"
   menu="$package/$DESKTOP_MENU_SHORTCUTS"
-  [[ -f "$helper" && ! -L "$helper" && -x "$helper" && "$(stat -c %a -- "$helper")" == 755 ]] ||
+  [[ -f "$helper" && ! -L "$helper" && -x "$helper" ]] ||
     die 'desktop Compose shortcut helper is not an accepted executable payload'
   bash -n "$helper" || die 'desktop Compose shortcut helper has invalid Bash syntax'
   expected_binding="$(jq -r \
@@ -133,11 +133,10 @@ validate_desktop_shortcuts() {
     "$DOTFILES_DIR/manifests/desktop-shortcuts.json")" || die 'desktop shortcut manifest binding is unreadable'
   [[ -f "$fragment" && ! -L "$fragment" && "$(< "$fragment")" == "$expected_binding" ]] ||
     die 'desktop shortcut binding fragment is not exact'
-  [[ -f "$package/$DESKTOP_CAPTURE_FRAGMENT" && ! -L "$package/$DESKTOP_CAPTURE_FRAGMENT" &&
-    "$(stat -c %a -- "$package/$DESKTOP_CAPTURE_FRAGMENT")" == 644 ]] ||
+  [[ -f "$package/$DESKTOP_CAPTURE_FRAGMENT" && ! -L "$package/$DESKTOP_CAPTURE_FRAGMENT" ]] ||
     die 'desktop capture bypass fragment is missing or unsafe'
   [[ -f "$menu" && ! -L "$menu" ]] || die 'desktop shortcut menu fragment is missing or unsafe'
-  [[ -f "$launcher" && ! -L "$launcher" && -x "$launcher" && "$(stat -c %a -- "$launcher")" == 755 ]] ||
+  [[ -f "$launcher" && ! -L "$launcher" && -x "$launcher" ]] ||
     die 'desktop shortcut manager launcher is not an accepted executable payload'
   bash -n "$launcher" || die 'desktop shortcut manager launcher has invalid Bash syntax'
   if [[ "${DOTFILES_SHORTCUTS_MIGRATE_STATE:-}" != 1 ]] || ! desktop_hashless_state_migration_allowed; then
@@ -149,7 +148,7 @@ validate_desktop_dotfiles_menu() {
   local package="$DOTFILES_DIR/packages/omarchy/desktop" fragment helper
   fragment="$package/$DESKTOP_MENU_DOTFILES"
   helper="$package/$DESKTOP_MENU_HELPER"
-  [[ -f "$fragment" && ! -L "$fragment" && "$(stat -c %a -- "$fragment")" == 644 ]] ||
+  [[ -f "$fragment" && ! -L "$fragment" ]] ||
     die 'desktop Dotfiles menu fragment is not an accepted payload'
   jq -eRsc '
     ("{" + . + "}") |
@@ -160,7 +159,7 @@ validate_desktop_dotfiles_menu() {
     all(keys[]; . == "dotfiles" or startswith("dotfiles.")) and
     all(to_entries[]; .value | type == "object")
   ' "$fragment" >/dev/null 2>&1 || die 'desktop Dotfiles menu fragment has invalid syntax or routes'
-  [[ -f "$helper" && ! -L "$helper" && -x "$helper" && "$(stat -c %a -- "$helper")" == 755 ]] ||
+  [[ -f "$helper" && ! -L "$helper" && -x "$helper" ]] ||
     die 'desktop Dotfiles menu helper is not an accepted executable payload'
   bash -n "$helper" || die 'desktop Dotfiles menu helper has invalid Bash syntax'
 }
@@ -288,10 +287,10 @@ validate_desktop_theme_filter() {
   local package="$DOTFILES_DIR/packages/omarchy/desktop" selector adapter hidden
   selector="$package/$DESKTOP_THEME_SWITCHER"
   adapter="$package/$DESKTOP_THEME_MENU_ADAPTER"
-  [[ -f "$selector" && ! -L "$selector" && -x "$selector" && "$(stat -c %a -- "$selector")" == 755 ]] ||
+  [[ -f "$selector" && ! -L "$selector" && -x "$selector" ]] ||
     die 'desktop theme selector is not an accepted executable payload'
   bash -n "$selector" || die 'desktop theme selector has invalid Bash syntax'
-  [[ -f "$adapter" && ! -L "$adapter" && -x "$adapter" && "$(stat -c %a -- "$adapter")" == 755 ]] ||
+  [[ -f "$adapter" && ! -L "$adapter" && -x "$adapter" ]] ||
     die 'desktop theme image adapter is not an accepted executable payload'
   bash -n "$adapter" || die 'desktop theme image adapter has invalid Bash syntax'
   mapfile -t hidden < <(awk '/^readonly -a HIDDEN_THEMES=\($/{inside=1; next} inside && /^\)/{exit} inside {sub(/^[[:space:]]+/, ""); print}' "$selector")
@@ -437,15 +436,15 @@ validate_desktop_closure() {
     validate_desktop_dotfiles_menu
     validate_desktop_theme_filter
     local hook="$DOTFILES_DIR/packages/omarchy/desktop/$DESKTOP_THEME_HOOK"
-    [[ -f "$hook" && ! -L "$hook" && -x "$hook" && "$(stat -c %a -- "$hook")" == 755 ]] ||
+    [[ -f "$hook" && ! -L "$hook" && -x "$hook" ]] ||
       die 'desktop theme hook is not an accepted executable payload'
     bash -n "$hook" || die 'desktop theme hook has invalid Bash syntax'
     local wrapper="$DOTFILES_DIR/packages/omarchy/desktop/$DESKTOP_WINDOWS_VM"
     local entry="$DOTFILES_DIR/packages/omarchy/desktop/$DESKTOP_WINDOWS_ENTRY"
-    [[ -f "$wrapper" && ! -L "$wrapper" && "$(stat -c %a -- "$wrapper")" == 755 ]] ||
+    [[ -f "$wrapper" && ! -L "$wrapper" && -x "$wrapper" ]] ||
       die 'desktop Windows VM wrapper is not an accepted executable payload'
     bash -n "$wrapper" || die 'desktop Windows VM wrapper has invalid Bash syntax'
-    [[ -f "$entry" && ! -L "$entry" && "$(stat -c %a -- "$entry")" == 644 &&
+    [[ -f "$entry" && ! -L "$entry" &&
       "$(< "$entry")" == '[Desktop Entry]
 Name=Windows
 Comment=Safely launch Windows VM and keep it running after RDP disconnects

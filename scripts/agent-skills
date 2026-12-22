@@ -143,9 +143,9 @@ verify() {
         "$relative" == .local/bin/claude-work ]] ||
         die "package file is outside managed Agents payload: $relative"
       if [[ "$relative" == .local/bin/claude-* ]]; then
-        [[ "$(stat -c '%a' -- "$entry")" == 755 ]] || die "unexpected package file mode: $relative"
+        [[ -x "$entry" ]] || die "unexpected package file mode: $relative"
       else
-        [[ "$(stat -c '%a' -- "$entry")" == 644 ]] || die "unexpected package file mode: $relative"
+        [[ ! -x "$entry" ]] || die "unexpected package file mode: $relative"
       fi
       [[ "$relative" != .codex/* ]] || ((codex_profile_count += 1))
       ((file_count += 1))
