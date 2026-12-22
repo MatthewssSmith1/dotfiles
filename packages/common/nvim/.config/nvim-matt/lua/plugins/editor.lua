@@ -1,7 +1,14 @@
+local treesitter = { "nvim-treesitter/nvim-treesitter", opts = { ensure_installed = { "css" } } }
+if vim.env.DOTFILES_NVIM_PROVISIONING == "1" then
+  -- The default build is an unawaited :TSUpdate, which races the awaited parser
+  -- update in config.dotfiles_provision.
+  treesitter.build = false
+end
+
 return {
   { "nvim-neo-tree/neo-tree.nvim", opts = { window = { width = 25 } } },
   { "folke/snacks.nvim", opts = { scroll = { enabled = false } } },
-  { "nvim-treesitter/nvim-treesitter", opts = { ensure_installed = { "css" } } },
+  treesitter,
   {
     "iamcco/markdown-preview.nvim",
     build = function()

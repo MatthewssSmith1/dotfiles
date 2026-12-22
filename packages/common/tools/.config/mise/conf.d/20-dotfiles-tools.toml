@@ -1,6 +1,6 @@
 [tools]
-"npm:pnpm" = "12.18.0"
-"aqua:max-sixty/worktrunk" = "0.76.0"
+"npm:pnpm" = "12.30.1"
+"aqua:max-sixty/worktrunk" = "0.85.1"
 
 [settings]
 not_found_auto_install = false
