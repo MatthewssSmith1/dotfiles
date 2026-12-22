@@ -612,11 +612,11 @@ expect_direct_failure 'symlinked, non-directory, or escaping parent' apply_json_
 reset_lean_home invalid-json-owner
 write_fixture_json
 apply_with_unsafe_owner() {
-  stat() {
-    if [[ "$1" == -c && "$2" == %u && "${*: -1}" == "$HOME/.config/lean/app.json" ]]; then
-      printf '%s\n' "$((EUID + 1))"
+  find() {
+    if [[ "$2" == "$HOME/.config/lean/app.json" && "${*: -1}" == %U ]]; then
+      printf '%s' "$((EUID + 1))"
     else
-      command stat "$@"
+      command find "$@"
     fi
   }
   apply_json_only

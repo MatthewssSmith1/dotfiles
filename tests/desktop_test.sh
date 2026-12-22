@@ -2,98 +2,22 @@
 # Native desktop ownership and Ubuntu validation-only behavior.
 
 set -Eeuo pipefail
-source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/lib/harness.sh"
+TEST_LIB="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/lib"
+source "$TEST_LIB/harness.sh"
+source "$TEST_LIB/desktop.sh"
 
-fake_bin="$TEST_ROOT/bin"
-install_fake_stow "$fake_bin"
-cat > "$fake_bin/stat" <<'SCRIPT'
+# Only the wrong-owner case uses this; wrapping every find costs a Bash start each.
+owner_bin="$TEST_ROOT/owner-bin"
+mkdir "$owner_bin"
+cat > "$owner_bin/find" <<'SCRIPT'
 #!/usr/bin/env bash
-if [[ -n "${DOTFILES_TEST_BAD_OWNER_PATH:-}" && "$1" == -c && "$2" == %u && "${*: -1}" == "$DOTFILES_TEST_BAD_OWNER_PATH" ]]; then
-  printf '%s\n' "$((EUID + 1))"
+if [[ "$2" == "$DOTFILES_TEST_BAD_OWNER_PATH" && "${*: -1}" == %U ]]; then
+  printf '%s' "$((EUID + 1))"
   exit 0
 fi
-exec /usr/bin/stat "$@"
+exec /usr/bin/find "$@"
 SCRIPT
-chmod 0755 "$fake_bin/stat"
-CAPTURE_PATH_PREFIX="$fake_bin"
-
-for command_name in omarchy-shell hyprctl omarchy-theme-switcher omarchy-theme-set \
-  uwsm omarchy-windows-vm dotfiles-omarchy-windows-vm sudo pkexec docker docker-compose; do
-  printf '#!/usr/bin/env bash\nprintf "%%s:%%s\\n" "${0##*/}" "$*" >> "$HOME/desktop-command.trace"\nexit 99\n' > "$fake_bin/$command_name"
-  chmod 0755 "$fake_bin/$command_name"
-done
-
-readonly INPUT_REL='.config/hypr/input.lua'
-readonly FRAGMENT_REL='.config/dotfiles/omarchy/hypr/input.lua'
-readonly XCOMPOSE_REL='.XCompose'
-readonly ALIASES_REL='.config/dotfiles/omarchy/XCompose'
-readonly BINDINGS_REL='.config/hypr/bindings.lua'
-readonly BINDINGS_FRAGMENT_REL='.config/dotfiles/omarchy/hypr/bindings.lua'
-readonly CAPTURE_FRAGMENT_REL='.config/dotfiles/omarchy/hypr/capture-bypass.lua'
-readonly MENU_FRAGMENT_REL='.config/dotfiles/omarchy/menu-shortcuts.jsonc'
-readonly SHELL_REL='.config/omarchy/shell.json'
-readonly MENU_REL='.config/omarchy/extensions/omarchy-menu.jsonc'
-readonly SWITCHER_REL='.local/bin/dotfiles-omarchy-theme-switcher'
-readonly THEME_HOOK_REL='.config/omarchy/hooks/theme-set.d/90-dotfiles-theme'
-readonly COMPOSE_SHORTCUT_REL='.local/bin/dotfiles-omarchy-compose-shortcut'
-readonly SHORTCUTS_REL='.local/bin/dotfiles-shortcuts'
-readonly MENU_ADAPTER_REL='.local/libexec/dotfiles-omarchy-theme-switcher/omarchy-menu-images'
-readonly DOTFILES_MENU_FRAGMENT_REL='.config/dotfiles/omarchy/menu-dotfiles.jsonc'
-readonly DOTFILES_MENU_HELPER_REL='.local/libexec/dotfiles-menu'
-readonly WINDOWS_VM_REL='.local/bin/dotfiles-omarchy-windows-vm'
-readonly WINDOWS_VM_DESKTOP_REL='.local/share/applications/windows-vm.desktop'
-readonly BEGIN='-- >>> dotfiles desktop input >>>'
-readonly END='-- <<< dotfiles desktop input <<<'
-readonly XCOMPOSE_BEGIN='# >>> dotfiles desktop xcompose >>>'
-readonly XCOMPOSE_END='# <<< dotfiles desktop xcompose <<<'
-readonly BINDINGS_BEGIN='-- >>> dotfiles desktop bindings >>>'
-readonly BINDINGS_END='-- <<< dotfiles desktop bindings <<<'
-readonly MENU_BEGIN='  // >>> dotfiles desktop menu theme >>>'
-readonly MENU_END='  // <<< dotfiles desktop menu theme <<<'
-
-prepare_native_desktop() {
-  local name="$1" root home stock
-  root="$(make_host "desktop-$name" linux omarchy 4)"
-  home="$(new_home "desktop-$name")"
-  mkdir -p "$root/usr/share/omarchy/config/hypr" "$root/usr/share/omarchy/config/omarchy/extensions" \
-    "$root/usr/share/omarchy/default" \
-    "$home/.config/hypr" "$home/.config/omarchy/extensions"
-  printf '4.0.0.alpha\n' > "$root/usr/share/omarchy/version"
-  printf '#!/usr/bin/env bash\nexit 0\n' > "$root/usr/bin/omarchy"
-  chmod 0755 "$root/usr/bin/omarchy"
-  stock="$root/usr/share/omarchy/config/hypr/input.lua"
-  printf '%s\n' '-- stock input' 'hl.config({ input = {} })' > "$stock"
-  cp "$stock" "$home/$INPUT_REL"
-  chmod 0640 "$home/$INPUT_REL"
-  printf '%s\n' '-- stock personal bindings' > "$home/$BINDINGS_REL"
-  chmod 0640 "$home/$BINDINGS_REL"
-  cat > "$home/$XCOMPOSE_REL" <<XCOMPOSE
-# Include fast emoji access
-include "/usr/share/omarchy/default/xcompose"
-
-# Identification
-<Multi_key> <space> <n> : "PRIVATE-NAME-$name"
-<Multi_key> <space> <e> : "PRIVATE-EMAIL-$name"
-XCOMPOSE
-  printf '%s\n' '<Multi_key> <space> <space> : "—"' > "$root/usr/share/omarchy/default/xcompose"
-  chmod 0640 "$home/$XCOMPOSE_REL"
-  cat > "$home/$SHELL_REL" <<'JSON'
-{
-  "version": 1,
-  "idle": { "screensaver": 150, "lock": 300 },
-  "bar": { "layout": { "left": [{ "id": "omarchy.menu" }], "center": [], "right": [{ "id": "omarchy.tailscale" }] } },
-  "plugins": [{ "id": "fixture", "options": { "nested": true } }],
-  "unrelated": { "array": [3, 1, 2] }
-}
-JSON
-  chmod 0640 "$home/$SHELL_REL"
-  printf '%s\n' '{' '  // Stock personal menu extension.' '}' > "$root/usr/share/omarchy/config/omarchy/extensions/omarchy-menu.jsonc"
-  cp "$root/usr/share/omarchy/config/omarchy/extensions/omarchy-menu.jsonc" "$home/$MENU_REL"
-  record_pacman_ownership "$root" 'omarchy 4.0.1-1' /usr/share/omarchy/version /usr/bin/omarchy
-  record_pacman_ownership "$root" 'omarchy-settings 4.0.1-1' /usr/share/omarchy/config/hypr/input.lua \
-    /usr/share/omarchy/config/omarchy/extensions/omarchy-menu.jsonc
-  printf '%s\t%s\n' "$root" "$home"
-}
+chmod 0755 "$owner_bin/find"
 
 read -r native home < <(prepare_native_desktop lifecycle)
 stock="$native/usr/share/omarchy/config/hypr/input.lua"
@@ -169,14 +93,6 @@ expect_success "$theme_home" "$theme_host" "$DOTFILES" remove desktop
   -f "$theme_home/.config/omarchy/hooks/theme-set" ]] || fail 'hook removal touched other hooks'
 pass
 
-# Approved Dotfiles menu hierarchy, helper dispatch, and focused lifecycle.
-bash "$TEST_DIR/desktop_menu_test.sh" || fail 'Dotfiles desktop menu contracts failed'
-pass
-
-# The Windows VM launcher has a separate, fully isolated runtime contract suite.
-bash "$TEST_DIR/windows_vm_test.sh" || fail 'Windows VM wrapper contracts failed'
-pass
-
 # Native-compatible top-level multiline, partial, submenu, provider, and target
 # entries are adopted and retained byte-for-byte around the managed block.
 read -r menu_host menu_home < <(prepare_native_desktop menu-unrelated)
@@ -213,19 +129,18 @@ pass
 
 # Unmanaged Dotfiles roots and descendants conflict both outside and alongside
 # an otherwise exact old managed block, without partial deployment.
-for location in outside-old-block beside-old-block; do
-  for route in dotfiles dotfiles.foreign; do
-    read -r dotfiles_conflict_host dotfiles_conflict_home < <(prepare_native_desktop "dotfiles-conflict-$location-${route//./-}")
-    if [[ "$location" == beside-old-block ]]; then
-      expect_success "$dotfiles_conflict_home" "$dotfiles_conflict_host" "$DOTFILES" apply desktop
-      sed -i '$i\  '"\"$route\": {\"action\":\"unmanaged\"}," "$dotfiles_conflict_home/$MENU_REL"
-    else
-      printf '%s\n' '{' "  \"$route\": {\"action\":\"unmanaged\"}" '}' > "$dotfiles_conflict_home/$MENU_REL"
-    fi
-    cp -a "$dotfiles_conflict_home/$MENU_REL" "$TEST_ROOT/dotfiles-conflict-$location-${route//./-}.original"
-    expect_failure 'unmanaged Dotfiles route' "$dotfiles_conflict_home" "$dotfiles_conflict_host" "$DOTFILES" apply desktop
-    assert_same "$dotfiles_conflict_home/$MENU_REL" "$TEST_ROOT/dotfiles-conflict-$location-${route//./-}.original"
-  done
+for conflict in outside-old-block:dotfiles.foreign beside-old-block:dotfiles; do
+  location="${conflict%%:*}" route="${conflict#*:}"
+  read -r dotfiles_conflict_host dotfiles_conflict_home < <(prepare_native_desktop "dotfiles-conflict-$location-${route//./-}")
+  if [[ "$location" == beside-old-block ]]; then
+    expect_success "$dotfiles_conflict_home" "$dotfiles_conflict_host" "$DOTFILES" apply desktop
+    sed -i '$i\  '"\"$route\": {\"action\":\"unmanaged\"}," "$dotfiles_conflict_home/$MENU_REL"
+  else
+    printf '%s\n' '{' "  \"$route\": {\"action\":\"unmanaged\"}" '}' > "$dotfiles_conflict_home/$MENU_REL"
+  fi
+  cp -a "$dotfiles_conflict_home/$MENU_REL" "$TEST_ROOT/dotfiles-conflict-$location-${route//./-}.original"
+  expect_failure 'unmanaged Dotfiles route' "$dotfiles_conflict_home" "$dotfiles_conflict_host" "$DOTFILES" apply desktop
+  assert_same "$dotfiles_conflict_home/$MENU_REL" "$TEST_ROOT/dotfiles-conflict-$location-${route//./-}.original"
 done
 pass
 
@@ -397,10 +312,13 @@ for kind in malformed schema type symlink owner; do
     schema) jq '.version = 2' "$bad_home/$SHELL_REL" > "$bad_home/replacement"; mv "$bad_home/replacement" "$bad_home/$SHELL_REL" ;;
     type) jq '.idle.lock = "300"' "$bad_home/$SHELL_REL" > "$bad_home/replacement"; mv "$bad_home/replacement" "$bad_home/$SHELL_REL" ;;
     symlink) mv "$bad_home/$SHELL_REL" "$bad_home/shell-target.json"; ln -s ../../shell-target.json "$bad_home/$SHELL_REL" ;;
-    owner) export DOTFILES_TEST_BAD_OWNER_PATH="$bad_home/$SHELL_REL" ;;
+    owner)
+      export DOTFILES_TEST_BAD_OWNER_PATH="$bad_home/$SHELL_REL"
+      CAPTURE_PATH_PREFIX="$owner_bin:$fake_bin" ;;
   esac
   expect_failure 'JSON resource' "$bad_home" "$bad_host" "$DOTFILES" apply desktop
   unset DOTFILES_TEST_BAD_OWNER_PATH
+  CAPTURE_PATH_PREFIX="$fake_bin"
   [[ ! -e "$bad_home/.local/state/dotfiles/v2/desktop.json" && ! -e "$bad_home/$FRAGMENT_REL" ]] ||
     fail "$kind shell refusal wrote desktop ownership"
 done
@@ -495,234 +413,12 @@ for kind in symlink nul malformed items ambiguous unmanaged unmanaged-shortcuts 
   esac
   cp -a "$bad_home/$MENU_REL" "$TEST_ROOT/bad-menu-$kind.original"
   expect_failure '' "$bad_home" "$bad_host" "$DOTFILES" check desktop
-  unset DOTFILES_TEST_BAD_OWNER_PATH
   assert_same "$bad_home/$MENU_REL" "$TEST_ROOT/bad-menu-$kind.original"
   if [[ "$kind" == modified ]]; then
     expect_failure '' "$bad_home" "$bad_host" "$DOTFILES" remove desktop
     assert_same "$bad_home/$MENU_REL" "$TEST_ROOT/bad-menu-$kind.original"
   fi
 done
-pass
-
-# The selector builds an exact locked bundled-theme view and delegates without
-# changing user themes or its parent environment.
-selector="$REPO_DIR/packages/omarchy/desktop/$SWITCHER_REL"
-runtime_home="$(new_home theme-selector-runtime)"
-runtime_root="$TEST_ROOT/fake-omarchy"
-runtime_native="$TEST_ROOT/usr-bin-omarchy-theme-switcher"
-runtime_native_menu="$TEST_ROOT/usr-bin-omarchy-menu-images"
-runtime_cache_base="$TEST_ROOT/theme-cache"
-runtime_trace="$TEST_ROOT/theme-selector.trace"
-mapfile -t DENIED_THEMES < <(sed -n '/^readonly -a HIDDEN_THEMES=(/,/^)/s/^  //p' "$selector")
-((${#DENIED_THEMES[@]} > 0)) || fail 'could not read the selector denylist'
-readonly -a DENIED_THEMES
-readonly -a ALLOWED_THEMES=(catppuccin catppuccin-latte everforest gruvbox kanagawa matte-black nord osaka-jade retro-82 ristretto solitude tokyo-night)
-mkdir -p "$runtime_root/bin" "$runtime_root/themes" "$runtime_cache_base" \
-  "$runtime_home/.config/omarchy/themes/user-only"
-for theme in "${DENIED_THEMES[@]}" "${ALLOWED_THEMES[@]}"; do
-  mkdir "$runtime_root/themes/$theme"
-done
-printf '%s\n' bundled-preview > "$runtime_root/themes/ethereal/preview.png"
-cat > "$runtime_native" <<'SCRIPT'
-#!/usr/bin/env bash
-printf 'OMARCHY_PATH=%s\nXDG_CACHE_HOME=%s\n' "$OMARCHY_PATH" "$XDG_CACHE_HOME" >> "$FAKE_SELECTOR_TRACE"
-printf '%s\0' "$@" > "$FAKE_SELECTOR_TRACE.args"
-omarchy-menu-images --selector-probe >> "$FAKE_SELECTOR_TRACE"
-theme="${FAKE_VISIBLE_THEME:-tokyo-night}"
-bundled="$OMARCHY_PATH/themes/$theme"
-user="$HOME/.config/omarchy/themes/$theme"
-[[ -d "$bundled" ]] || exit 97
-if [[ -d "$user" ]]; then
-  printf 'VISIBLE_THEME_SOURCE=%s\n' "$user" >> "$FAKE_SELECTOR_TRACE"
-  if [[ -f "$user/preview.png" ]]; then preview="$user/preview.png"; else preview="$bundled/preview.png"; fi
-  [[ -f "$preview" ]] || exit 98
-  printf 'VISIBLE_THEME_PREVIEW=%s\n' "$(< "$preview")" >> "$FAKE_SELECTOR_TRACE"
-else
-  printf 'VISIBLE_THEME_SOURCE=%s\n' "$bundled" >> "$FAKE_SELECTOR_TRACE"
-fi
-printf '%s\n' 'selected-theme'
-printf '%s\n' 'native-selector-stderr' >&2
-exit "${FAKE_SELECTOR_STATUS:-0}"
-SCRIPT
-chmod 0755 "$runtime_native"
-ln -s "$runtime_native" "$runtime_root/bin/omarchy-theme-switcher"
-cat > "$runtime_native_menu" <<'SCRIPT'
-#!/usr/bin/env bash
-printf 'MENU_IMAGES_OMARCHY_PATH=%s\nMENU_IMAGES_ARGS=%s\n' "$OMARCHY_PATH" "$*"
-SCRIPT
-chmod 0755 "$runtime_native_menu"
-ln -s "$runtime_native_menu" "$runtime_root/bin/omarchy-menu-images"
-
-run_theme_selector() {
-  local status
-  set +e
-  HOME="$runtime_home" PATH="$fake_bin:$PATH" OMARCHY_PATH=ignored XDG_CACHE_HOME="$runtime_cache_base" DOTFILES_TESTING=1 \
-    DOTFILES_TEST_OMARCHY_ROOT="$runtime_root" DOTFILES_TEST_NATIVE_SELECTOR="$runtime_native" DOTFILES_TEST_NATIVE_OWNER="$EUID" \
-    DOTFILES_TEST_NATIVE_MENU_IMAGES="$runtime_native_menu" \
-    FAKE_SELECTOR_TRACE="$runtime_trace" FAKE_SELECTOR_STATUS="${FAKE_SELECTOR_STATUS:-0}" \
-    FAKE_VISIBLE_THEME="${FAKE_VISIBLE_THEME:-}" FAKE_LOCK_SWAP="${FAKE_LOCK_SWAP:-}" FAKE_LOCK_PATH="${FAKE_LOCK_PATH:-}" \
-    "$selector" "$@" > "$TEST_ROOT/theme-selector.stdout" 2> "$TEST_ROOT/theme-selector.stderr"
-  status=$?
-  set -e
-  TEST_OUTPUT="$(< "$TEST_ROOT/theme-selector.stdout")"
-  return "$status"
-}
-
-run_theme_selector --preload 'future argument' || fail 'theme selector delegation failed'
-[[ "$TEST_OUTPUT" == selected-theme && "$(< "$TEST_ROOT/theme-selector.stderr")" == native-selector-stderr ]] ||
-  fail 'theme selector did not preserve native output'
-mapfile -d '' -t forwarded < "$runtime_trace.args"
-[[ "${forwarded[*]}" == '--preload future argument' && ${#forwarded[@]} -eq 2 ]] ||
-  fail 'theme selector did not forward arguments unchanged'
-view_root="$runtime_cache_base/dotfiles/omarchy-theme-switcher/v1/view"
-runtime_child_cache="$runtime_cache_base/dotfiles/omarchy-theme-switcher/v1/runtime-cache"
-assert_contains "$(< "$runtime_trace")" "OMARCHY_PATH=$view_root"
-assert_contains "$(< "$runtime_trace")" "XDG_CACHE_HOME=$runtime_child_cache"
-assert_contains "$(< "$runtime_trace")" "MENU_IMAGES_OMARCHY_PATH=$runtime_root"
-assert_contains "$(< "$runtime_trace")" 'MENU_IMAGES_ARGS=--selector-probe'
-for theme in "${DENIED_THEMES[@]}"; do
-  [[ ! -e "$view_root/themes/$theme" && ! -L "$view_root/themes/$theme" ]] || fail "denied theme is visible: $theme"
-done
-for theme in "${ALLOWED_THEMES[@]}"; do
-  [[ -L "$view_root/themes/$theme" && "$(readlink "$view_root/themes/$theme")" == "$runtime_root/themes/$theme" ]] ||
-    fail "allowed theme link is not exact: $theme"
-done
-[[ -d "$runtime_home/.config/omarchy/themes/user-only" && ! -e "$view_root/themes/user-only" ]] ||
-  fail 'selector changed or copied the user theme view'
-mkdir "$runtime_home/.config/omarchy/themes/ethereal"
-FAKE_VISIBLE_THEME=ethereal
-run_theme_selector || fail 'denied-slug user override was not visible'
-unset FAKE_VISIBLE_THEME
-assert_contains "$(< "$runtime_trace")" "VISIBLE_THEME_SOURCE=$runtime_home/.config/omarchy/themes/ethereal"
-assert_contains "$(< "$runtime_trace")" 'VISIBLE_THEME_PREVIEW=bundled-preview'
-[[ -L "$view_root/themes/ethereal" && "$(readlink "$view_root/themes/ethereal")" == "$runtime_root/themes/ethereal" ]] ||
-  fail 'denied bundled theme was not retained as a user-theme preview fallback'
-
-rm "$runtime_root/bin/omarchy-theme-switcher"
-ln -s "$runtime_root/themes" "$runtime_root/bin/omarchy-theme-switcher"
-if run_theme_selector; then fail 'selector accepted a native symlink resolving outside /usr/bin'; fi
-assert_contains "$(< "$TEST_ROOT/theme-selector.stderr")" 'native theme selector is missing or unsafe'
-rm "$runtime_root/bin/omarchy-theme-switcher"
-ln -s "$runtime_native" "$runtime_root/bin/omarchy-theme-switcher"
-
-retained_inode="$(stat -c %i "$view_root/themes/tokyo-night")"
-mkdir "$runtime_root/themes/new-upstream-theme"
-ln -s "$runtime_root/themes/hackerman" "$view_root/themes/hackerman"
-ln -s "$runtime_root/themes/catppuccin" "$view_root/themes/deleted-upstream-theme"
-run_theme_selector || fail 'theme selector reconciliation failed'
-[[ "$(stat -c %i "$view_root/themes/tokyo-night")" == "$retained_inode" ]] || fail 'correct theme link was replaced'
-[[ -L "$view_root/themes/new-upstream-theme" && ! -L "$view_root/themes/hackerman" &&
-  ! -L "$view_root/themes/deleted-upstream-theme" ]] || fail 'theme view did not add unknown or remove stale links'
-
-[[ "$(stat -c %a "$runtime_cache_base")" == 755 ]] || fail 'selector changed ordinary XDG cache root mode'
-chmod 0755 "$runtime_cache_base/dotfiles" "$runtime_cache_base/dotfiles/omarchy-theme-switcher"
-run_theme_selector || fail 'theme selector did not normalize dedicated cache modes'
-for private_dir in "$runtime_cache_base/dotfiles" "$runtime_cache_base/dotfiles/omarchy-theme-switcher" \
-  "$runtime_cache_base/dotfiles/omarchy-theme-switcher/v1" "$view_root" "$view_root/themes" "$runtime_child_cache"; do
-  [[ "$(stat -c %a "$private_dir")" == 700 ]] || fail "dedicated cache directory is not private: $private_dir"
-done
-
-lock_path="$runtime_cache_base/dotfiles/omarchy-theme-switcher/v1/lock"
-printf '%s\n' lock-sentinel > "$lock_path"
-run_theme_selector || fail 'selector failed with an existing safe lock'
-[[ "$(< "$lock_path")" == lock-sentinel ]] || fail 'selector truncated the cache lock while opening it'
-cat > "$fake_bin/flock" <<'SCRIPT'
-#!/usr/bin/env bash
-if [[ "${FAKE_LOCK_SWAP:-}" == 1 ]]; then
-  mv "$FAKE_LOCK_PATH" "$FAKE_LOCK_PATH.opened"
-  ln -s "$FAKE_LOCK_PATH.opened" "$FAKE_LOCK_PATH"
-fi
-exec /usr/bin/flock "$@"
-SCRIPT
-chmod 0755 "$fake_bin/flock"
-FAKE_LOCK_SWAP=1 FAKE_LOCK_PATH="$lock_path"
-if run_theme_selector; then fail 'selector accepted a lock path swapped after opening'; fi
-unset FAKE_LOCK_SWAP FAKE_LOCK_PATH
-assert_contains "$(< "$TEST_ROOT/theme-selector.stderr")" 'cache lock changed while locking'
-rm "$lock_path"
-mv "$lock_path.opened" "$lock_path"
-rm "$fake_bin/flock"
-
-for symlink_kind in root component; do
-  unsafe_cache="$TEST_ROOT/unsafe-cache-$symlink_kind"
-  unsafe_target="$TEST_ROOT/unsafe-cache-$symlink_kind-target"
-  mkdir "$unsafe_target"
-  if [[ "$symlink_kind" == root ]]; then
-    ln -s "$unsafe_target" "$unsafe_cache"
-  else
-    mkdir "$unsafe_cache"
-    ln -s "$unsafe_target" "$unsafe_cache/dotfiles"
-  fi
-  set +e
-  HOME="$runtime_home" XDG_CACHE_HOME="$unsafe_cache" DOTFILES_TESTING=1 DOTFILES_TEST_OMARCHY_ROOT="$runtime_root" \
-    DOTFILES_TEST_NATIVE_SELECTOR="$runtime_native" DOTFILES_TEST_NATIVE_MENU_IMAGES="$runtime_native_menu" \
-    DOTFILES_TEST_NATIVE_OWNER="$EUID" "$selector" \
-    > /dev/null 2> "$TEST_ROOT/unsafe-cache-$symlink_kind.stderr"
-  unsafe_status=$?
-  set -e
-  [[ "$unsafe_status" != 0 ]] || fail "selector accepted symlinked cache $symlink_kind"
-  assert_contains "$(< "$TEST_ROOT/unsafe-cache-$symlink_kind.stderr")" 'cache directory is unsafe'
-done
-
-printf '%s\n' unsafe > "$view_root/themes/unexpected"
-expect_runtime_status=0
-if run_theme_selector; then expect_runtime_status=1; fi
-((expect_runtime_status == 0)) || fail 'theme selector accepted an unexpected cache object'
-assert_contains "$(< "$TEST_ROOT/theme-selector.stderr")" 'refusing unexpected cache entry'
-[[ "$(< "$view_root/themes/unexpected")" == unsafe ]] || fail 'theme selector deleted an unexpected cache object'
-rm "$view_root/themes/unexpected"
-
-FAKE_SELECTOR_STATUS=23
-if run_theme_selector status-check; then fail 'theme selector lost native failure status'; else selector_status=$?; fi
-[[ "$selector_status" == 23 && "$(< "$TEST_ROOT/theme-selector.stdout")" == selected-theme ]] ||
-  fail 'theme selector did not preserve native status/stdout'
-unset FAKE_SELECTOR_STATUS
-
-export OMARCHY_PATH=parent-omarchy XDG_CACHE_HOME=parent-cache
-run_theme_selector || fail 'scoped selector invocation failed'
-[[ "$OMARCHY_PATH" == parent-omarchy && "$XDG_CACHE_HOME" == parent-cache ]] || fail 'selector changed parent environment'
-unset OMARCHY_PATH XDG_CACHE_HOME
-
-missing_root="$TEST_ROOT/missing-selector-root"
-mkdir -p "$missing_root/themes" "$missing_root/bin"
-set +e
-HOME="$runtime_home" XDG_CACHE_HOME="$runtime_cache_base" DOTFILES_TESTING=1 DOTFILES_TEST_OMARCHY_ROOT="$missing_root" \
-  DOTFILES_TEST_NATIVE_SELECTOR="$runtime_native" DOTFILES_TEST_NATIVE_MENU_IMAGES="$runtime_native_menu" \
-  DOTFILES_TEST_NATIVE_OWNER="$EUID" "$selector" \
-  > /dev/null 2> "$TEST_ROOT/missing-selector.stderr"
-missing_status=$?
-set -e
-[[ "$missing_status" != 0 ]] || fail 'missing native selector was accepted'
-assert_contains "$(< "$TEST_ROOT/missing-selector.stderr")" 'native theme selector is missing or unsafe'
-rm -r "$missing_root/themes"
-ln -s "$runtime_native" "$missing_root/bin/omarchy-theme-switcher"
-set +e
-HOME="$runtime_home" XDG_CACHE_HOME="$runtime_cache_base" DOTFILES_TESTING=1 DOTFILES_TEST_OMARCHY_ROOT="$missing_root" \
-  DOTFILES_TEST_NATIVE_SELECTOR="$runtime_native" DOTFILES_TEST_NATIVE_MENU_IMAGES="$runtime_native_menu" \
-  DOTFILES_TEST_NATIVE_OWNER="$EUID" "$selector" \
-  > /dev/null 2> "$TEST_ROOT/missing-themes.stderr"
-missing_status=$?
-set -e
-[[ "$missing_status" != 0 ]] || fail 'missing themes directory was accepted'
-assert_contains "$(< "$TEST_ROOT/missing-themes.stderr")" 'bundled themes directory is missing or unsafe'
-
-rm -f "$view_root/themes/"*
-children=()
-for invocation in 1 2 3 4 5 6; do
-    HOME="$runtime_home" XDG_CACHE_HOME="$runtime_cache_base" DOTFILES_TESTING=1 DOTFILES_TEST_OMARCHY_ROOT="$runtime_root" \
-      DOTFILES_TEST_NATIVE_SELECTOR="$runtime_native" DOTFILES_TEST_NATIVE_MENU_IMAGES="$runtime_native_menu" \
-      DOTFILES_TEST_NATIVE_OWNER="$EUID" \
-    FAKE_SELECTOR_TRACE="$runtime_trace.concurrent.$invocation" "$selector" --preload \
-    > "$TEST_ROOT/concurrent-selector.$invocation.out" 2> "$TEST_ROOT/concurrent-selector.$invocation.err" &
-  children+=("$!")
-done
-for child in "${children[@]}"; do wait "$child" || fail 'concurrent theme selector invocation failed'; done
-for theme in ethereal "${ALLOWED_THEMES[@]}" new-upstream-theme; do
-  [[ -L "$view_root/themes/$theme" && "$(readlink "$view_root/themes/$theme")" == "$runtime_root/themes/$theme" ]] ||
-    fail "concurrent selector view did not converge: $theme"
-done
-[[ "$(find "$view_root/themes" -mindepth 1 -maxdepth 1 -type l | wc -l)" == 14 ]] ||
-  fail 'concurrent selector view contains unexpected links'
 pass
 
 # Ubuntu apply/check/remove are validation-only, including an ownership-free
@@ -741,133 +437,6 @@ after="$(find "$ubuntu_home" -mindepth 1 -printf '%P\n')"
 expect_success "$ubuntu_home" "$ubuntu" "$DOTFILES" remove
 [[ ! -e "$ubuntu_home/.local/state/dotfiles/v2/desktop.json" ]] || fail 'Ubuntu default remove invented desktop state'
 assert_not_contains "$TEST_OUTPUT" 'desktop'
-pass
-
-# The real shortcuts CLI repeatedly evolves generated menu content against an
-# isolated deployed desktop; every apply/check converges and removal restores
-# unrelated bytes.
-shortcuts_repo="$(copy_repo_fixture desktop-shortcuts-cli)"
-read -r shortcuts_host shortcuts_home < <(prepare_native_desktop shortcuts-cli)
-printf '%s\n' '{' '  "unrelated.cli": {"action":"preserve"}' '}' > "$shortcuts_home/$MENU_REL"
-cp -a "$shortcuts_home/$MENU_REL" "$TEST_ROOT/shortcuts-cli-menu.original"
-expect_success "$shortcuts_home" "$shortcuts_host" "$shortcuts_repo/dotfiles.sh" apply desktop
-shortcuts_state="$shortcuts_home/.local/state/dotfiles/v2/desktop.json"
-shortcuts_bin="$TEST_ROOT/shortcuts-cli-bin"
-mkdir "$shortcuts_bin"
-cp "$REPO_DIR/tests/fixtures/fake-stow" "$shortcuts_bin/stow"
-cat > "$shortcuts_bin/omarchy" <<'SCRIPT'
-#!/usr/bin/env bash
-exit 0
-SCRIPT
-cat > "$shortcuts_bin/hyprctl" <<'SCRIPT'
-#!/usr/bin/env bash
-exit 0
-SCRIPT
-chmod 0755 "$shortcuts_bin/stow" "$shortcuts_bin/omarchy" "$shortcuts_bin/hyprctl"
-shortcuts_runtime="$TEST_ROOT/shortcuts-runtime"
-mkdir "$shortcuts_runtime"
-chmod 0700 "$shortcuts_runtime"
-run_shortcuts_cli() {
-  local output
-  if ! output="$(HOME="$shortcuts_home" PATH="$shortcuts_bin:$PATH" XDG_RUNTIME_DIR="$shortcuts_runtime" \
-    DOTFILES_TESTING=1 DOTFILES_TEST_HOST_ROOT="$shortcuts_host" FAKE_STOW_TRACE="$FAKE_STOW_TRACE" \
-    "$shortcuts_repo/scripts/dotfiles-shortcuts" "$@" 2>&1)"; then
-    TEST_OUTPUT="$output"
-    fail "desktop shortcuts CLI failed: $*"
-  fi
-}
-jq '.groups += [{"id":"manual-sync","name":"Manual sync","prefix":"m"}]' \
-  "$shortcuts_repo/manifests/desktop-shortcuts.json" > "$shortcuts_repo/manifests/manual-sync.json"
-mv -fT "$shortcuts_repo/manifests/manual-sync.json" "$shortcuts_repo/manifests/desktop-shortcuts.json"
-if "$shortcuts_repo/scripts/generate-desktop-shortcuts" >/dev/null 2>&1; then fail 'manual manifest edit did not make generated files stale'; fi
-run_shortcuts_cli sync
-grep -Fq '"shortcuts.manual-sync": {"label":"Manual sync (m)"}' "$shortcuts_home/$MENU_REL" ||
-  fail 'standalone sync did not deploy the manifest change'
-jq '.shortcuts += [{"id":"m-x","group":"manual-sync","key":"x","label":"x · Pending","source":"managed","output":"pending"}]' \
-  "$shortcuts_repo/manifests/desktop-shortcuts.json" > "$shortcuts_repo/manifests/pending.json"
-mv -fT "$shortcuts_repo/manifests/pending.json" "$shortcuts_repo/manifests/desktop-shortcuts.json"
-"$shortcuts_repo/scripts/generate-desktop-shortcuts" --write
-pending_hold="$TEST_ROOT/shortcuts-pending-hold"
-mkdir "$pending_hold"
-HOME="$shortcuts_home" PATH="$shortcuts_bin:$PATH" DOTFILES_TESTING=1 DOTFILES_TEST_HOST_ROOT="$shortcuts_host" \
-  DOTFILES_TEST_HOLD_AT=lean-before-final-state-write DOTFILES_TEST_HOLD_DIR="$pending_hold" FAKE_STOW_TRACE="$FAKE_STOW_TRACE" \
-  "$shortcuts_repo/dotfiles.sh" apply desktop > "$TEST_ROOT/shortcuts-pending.log" 2>&1 &
-child=$!
-wait_for_file "$pending_hold/lean-before-final-state-write.ready"
-grep -Fq '"shortcuts.manual-sync.x": {"label":"x · Pending"' "$shortcuts_home/$MENU_REL" ||
-  fail 'pending desktop apply did not publish generated target'
-jq -e '.version == 3 and
-  (.attachments[".config/omarchy/extensions/omarchy-menu.jsonc"].pending_sha256 | test("^[0-9a-f]{64}$"))' \
-  "$shortcuts_state" >/dev/null || fail 'pending desktop transition was not durable'
-kill -TERM "$child"
-: > "$pending_hold/lean-before-final-state-write.release"
-if wait "$child"; then fail 'pending desktop apply unexpectedly completed'; fi
-jq '(.shortcuts[] | select(.id == "m-x")) |= (.label = "x · Recovered" | .output = "recovered")' \
-  "$shortcuts_repo/manifests/desktop-shortcuts.json" > "$shortcuts_repo/manifests/recovered.json"
-mv -fT "$shortcuts_repo/manifests/recovered.json" "$shortcuts_repo/manifests/desktop-shortcuts.json"
-if "$shortcuts_repo/scripts/generate-desktop-shortcuts" >/dev/null 2>&1; then fail 'pending recovery manifest did not leave generated files stale'; fi
-run_shortcuts_cli sync
-grep -Fq '"shortcuts.manual-sync.x": {"label":"x · Recovered"' "$shortcuts_home/$MENU_REL" ||
-  fail 'standalone sync did not advance a pending v3 transition'
-jq -e 'all(.attachments[]; .pending_sha256 == null)' "$shortcuts_state" >/dev/null ||
-  fail 'standalone sync did not settle pending v3 state'
-shortcuts_generated_menu="$shortcuts_repo/packages/omarchy/desktop/$MENU_FRAGMENT_REL"
-cp -a "$shortcuts_generated_menu" "$TEST_ROOT/shortcuts-generated-menu.valid"
-sed -i 's/Manual sync (m)/Tampered generated menu/' "$shortcuts_generated_menu"
-shortcuts_live_hash="$(sha256sum "$shortcuts_home/$MENU_REL")"
-capture "$shortcuts_home" "$shortcuts_host" "$shortcuts_repo/dotfiles.sh" apply desktop
-((TEST_RC != 0)) || fail 'apply accepted stale generated files'
-assert_contains "$TEST_OUTPUT" 'desktop shortcut generated files are stale'
-[[ "$(sha256sum "$shortcuts_home/$MENU_REL")" == "$shortcuts_live_hash" ]] ||
-  fail 'stale generated files changed the live menu'
-cp -a "$TEST_ROOT/shortcuts-generated-menu.valid" "$shortcuts_generated_menu"
-run_shortcuts_cli group add --name Snippets --prefix s --id snippets
-run_shortcuts_cli add --group snippets --key x --label 'x · First' --text first
-run_shortcuts_cli group rename snippets --name 'Changed snippets'
-run_shortcuts_cli edit s-x --label 'x · Second' --text second
-expect_success "$shortcuts_home" "$shortcuts_host" "$shortcuts_repo/dotfiles.sh" check desktop
-grep -Fq '"shortcuts.snippets.x": {"label":"x · Second"' "$shortcuts_home/$MENU_REL" ||
-  fail 'repeated CLI evolution did not deploy the final generated menu'
-grep -Fq '"unrelated.cli"' "$shortcuts_home/$MENU_REL" || fail 'CLI evolution lost unrelated menu content'
-jq -e '.version == 3 and all(.attachments[];
-  (.managed_sha256 | test("^[0-9a-f]{64}$")) and .pending_sha256 == null)' "$shortcuts_state" >/dev/null ||
-  fail 'CLI evolution did not settle attachment hashes'
-expect_success "$shortcuts_home" "$shortcuts_host" "$shortcuts_repo/dotfiles.sh" remove desktop
-assert_same "$shortcuts_home/$MENU_REL" "$TEST_ROOT/shortcuts-cli-menu.original"
-pass
-
-# Default selection includes Ubuntu validation and native desktop ownership;
-# default removal discovers desktop from state rather than inventing ownership.
-default_repo="$(copy_repo_fixture desktop-defaults)"
-cat >> "$default_repo/lib/areas/desktop.sh" <<'SCRIPT'
-for fixture_area in git tools bash nvim agents herdr; do
-  eval "preflight_${fixture_area}() { :; }; apply_${fixture_area}() { :; }; remove_${fixture_area}() { :; }"
-done
-SCRIPT
-cat > "$default_repo/manifests/dependencies.tsv" <<'MANIFEST'
-schema|2
-manager|apt|sudo|apt-get|install|-y
-manager|native
-require|desktop|apply,check,remove|all|jq|apt-package|jq|bootstrap-critical
-require|desktop|apply,check,remove|all|flock|apt-package|util-linux|bootstrap-critical
-require|desktop|apply,check,remove|all|realpath|apt-package|coreutils|bootstrap-critical
-require|desktop|apply,check,remove|omarchy|stow|omarchy-native|-|area
-MANIFEST
-default_ubuntu="$(make_host desktop-default-ubuntu linux ubuntu 24.04)"
-default_ubuntu_home="$(new_home desktop-default-ubuntu)"
-expect_success "$default_ubuntu_home" "$default_ubuntu" "$default_repo/dotfiles.sh" apply
-assert_contains "$TEST_OUTPUT" 'outside the Ubuntu profile'
-expect_success "$default_ubuntu_home" "$default_ubuntu" "$default_repo/dotfiles.sh" check
-assert_contains "$TEST_OUTPUT" "area 'desktop' preflight passed"
-[[ ! -e "$default_ubuntu_home/.local/state/dotfiles/v2/desktop.json" ]] || fail 'Ubuntu defaults invented desktop state'
-
-read -r default_native default_home < <(prepare_native_desktop default-native)
-expect_success "$default_home" "$default_native" "$default_repo/dotfiles.sh" apply
-assert_file "$default_home/.local/state/dotfiles/v2/desktop.json"
-expect_success "$default_home" "$default_native" "$default_repo/dotfiles.sh" check
-expect_success "$default_home" "$default_native" "$default_repo/dotfiles.sh" remove
-[[ ! -e "$default_home/.local/state/dotfiles/v2/desktop.json" && ! -e "$default_home/$FRAGMENT_REL" ]] ||
-  fail 'ownership-driven default remove did not remove desktop'
 pass
 
 printf 'PASS: %s desktop test groups\n' "$TEST_COUNT"

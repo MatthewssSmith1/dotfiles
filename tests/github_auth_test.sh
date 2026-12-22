@@ -93,7 +93,7 @@ assert_status() {
 # Final payloads are exact, executable, Bash-valid, and Ubuntu-only by topology.
 [[ -x "$WRAPPER_SOURCE" && -x "$HELPER" ]] || fail 'GitHub helpers are not executable'
 grep -qxF 'BACKEND=/usr/bin/gh' "$WRAPPER_SOURCE" || fail 'production gh backend is not fixed'
-bash -n "$WRAPPER_SOURCE" "$HELPER" || fail 'GitHub executables have invalid syntax'
+bash -n "$WRAPPER_SOURCE" && bash -n "$HELPER" || fail 'GitHub executables have invalid syntax'
 [[ -f "$REPO_DIR/packages/ubuntu/git/.config/dotfiles/git/github-vps.conf" &&
   ! -e "$REPO_DIR/packages/common/git/.local/bin/gh" &&
   ! -e "$REPO_DIR/packages/common/git/.config/dotfiles/git/github-vps.conf" ]] || fail 'GitHub payload topology is not Ubuntu-only'

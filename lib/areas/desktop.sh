@@ -105,7 +105,8 @@ validate_desktop_shortcuts() {
     die 'desktop shortcut manager launcher is not an accepted executable payload'
   bash -n "$launcher" || die 'desktop shortcut manager launcher has invalid Bash syntax'
   # Also proves the generated binding, menu, and Compose files are current.
-  "$DOTFILES_DIR/scripts/generate-desktop-shortcuts" || die 'desktop shortcut generated files are stale'
+  DESKTOP_NATIVE_REFERENCES="$("$DOTFILES_DIR/scripts/generate-desktop-shortcuts" --native-references)" ||
+    die 'desktop shortcut generated files are stale'
 }
 
 validate_desktop_dotfiles_menu() {
@@ -262,6 +263,7 @@ desktop_require_xcompose() {
 
 desktop_require_native_shortcuts() {
   local source id multi prefix key path pattern
+  [[ -n "$DESKTOP_NATIVE_REFERENCES" ]] || return 0
   while IFS=$'\t' read -r source id multi prefix key; do
     case "$source" in
       host) path="$HOME/$DESKTOP_XCOMPOSE" ;;
@@ -281,7 +283,7 @@ desktop_require_native_shortcuts() {
     else
       grep -Eq "$pattern" "$path" || die "desktop shortcut native reference is missing: $id"
     fi
-  done < <("$DOTFILES_DIR/scripts/generate-desktop-shortcuts" --native-references)
+  done <<< "$DESKTOP_NATIVE_REFERENCES"
 }
 
 validate_desktop_closure() {

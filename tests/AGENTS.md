@@ -22,6 +22,8 @@ Test behavior a user would notice: files written, kept, refused, or restored. Do
 | Agent area, packages, or skill tooling              | `tests/contract_test.sh`, `tests/agents_test.sh`                                                              |
 | Herdr area or package                               | `tests/contract_test.sh`, `tests/herdr_test.sh`                                                               |
 | Desktop area or package                             | `tests/contract_test.sh`, `tests/desktop_test.sh`                                                             |
+| Desktop shortcut CLI or default area selection      | `tests/contract_test.sh`, `tests/desktop_sync_test.sh`                                                        |
+| Dotfiles menu, theme selector, or Windows VM helper | `tests/contract_test.sh`, matching `desktop_menu`, `desktop_theme_selector`, or `windows_vm` suite            |
 | OpenCode area, config, or launchers                 | `tests/contract_test.sh`, `tests/opencode_test.sh`                                                            |
 | Upstream script, manifest, or synced file           | `tests/contract_test.sh`, affected area suites                                                                |
 | Windows Terminal managed settings or merge script   | `tests/contract_test.sh`, `tests/windows_terminal_test.sh`                                                    |
@@ -36,4 +38,4 @@ Run focused suites while iterating. Run `tests/run.sh` before committing a chang
 
 ## Reference Cost
 
-On a constrained host `desktop_test.sh` takes about nine minutes and sets the length of the full run; the other area suites take one to two minutes and `contract_test.sh` about a second. The runner prints current timings. Override concurrency with `tests/run.sh --jobs COUNT` or `TEST_JOBS=COUNT` and inspect the suite list with `tests/run.sh --list`.
+On a four-core host the full run takes under three minutes. `desktop_test.sh` is the longest suite at about 80 seconds; keep every suite under two minutes. Process starts dominate, so each extra `dotfiles.sh` call costs one to four seconds: add assertions to an existing lifecycle before starting another. The runner prints current timings. Override concurrency with `tests/run.sh --jobs COUNT` or `TEST_JOBS=COUNT` and inspect the suite list with `tests/run.sh --list`.

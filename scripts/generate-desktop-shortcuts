@@ -22,9 +22,6 @@ def main():
     if args.native_references:
         if args.write:
             parser.error("--write and --native-references are mutually exclusive")
-        for reference in native_references(manifest):
-            print("\t".join(reference))
-        return 0
 
     stale = []
     for name, path in OUTPUTS.items():
@@ -40,6 +37,9 @@ def main():
         for path in stale:
             print(f"  {path}", file=sys.stderr)
         return 1
+    if args.native_references:
+        for reference in native_references(manifest):
+            print("\t".join(reference))
     return 0
 
 

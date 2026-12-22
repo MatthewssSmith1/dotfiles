@@ -134,7 +134,7 @@ payload_mode_ok() {
 
 # Canonical EUID-ownership test for paths dotfiles is about to trust.
 path_owned_by_euid() {
-  [[ "$(stat -c %u -- "$1")" == "$EUID" ]]
+  [[ "$(find -P "$1" -maxdepth 0 -printf %U)" == "$EUID" ]]
 }
 
 track_temp_path() {
@@ -195,8 +195,8 @@ capture_path_object_identity() {
   else
     type="other:$(stat -c %F -- "$path")" || return 1
   fi
-  value="$type|$(stat -c '%d|%i|%u' -- "$path")" || return 1
-  PATH_OBJECT_IDENTITY="$(sha256_string "$value")"
+  value="$(find -P "$path" -maxdepth 0 -printf '%D|%i|%U')" && [[ -n "$value" ]] || return 1
+  PATH_OBJECT_IDENTITY="$type|$value"
 }
 
 trap cleanup EXIT
@@ -242,7 +242,7 @@ safe_relative_path() {
 
 home_parent_chain_safe() {
   local path="$1"
-  local relative parent current component resolved
+  local relative parent current component
   local components=()
 
   [[ "$path" == "$HOME" || "$path" == "$HOME/"* ]] || return 1
@@ -261,8 +261,8 @@ home_parent_chain_safe() {
       [[ ! -e "$current" || -d "$current" ]] || return 1
     done
   fi
-  resolved="$(realpath -m -- "$(dirname -- "$path")")" || return 1
-  [[ "$resolved" == "$TARGET_ROOT" || "$resolved" == "$TARGET_ROOT/"* ]]
+  # No component below HOME is a symlink, so only HOME itself could escape.
+  [[ "$HOME" -ef "$TARGET_ROOT" ]]
 }
 
 validate_home_parent_chain() {
@@ -278,6 +278,16 @@ validate_home_directory() {
   fi
 }
 
+# Print the relative path from one normalized absolute directory to a
+# normalized absolute path, without touching the filesystem.
+relative_path_from() {
+  local from="${1%/}/" to="$2" up=""
+  while [[ "$to" != "$from"* ]]; do
+    from="${from%/}"; from="${from%/*}/"; up+='../'
+  done
+  RELATIVE_PATH="$up${to#"$from"}"
+}
+
 resolve_link() {
   local path="$1"
   local value
@@ -290,15 +300,22 @@ resolve_link() {
 }
 
 sha256_file() {
-  sha256sum -- "$1" | while read -r hash _; do printf '%s' "$hash"; done
+  local hash
+  hash="$(sha256sum < "$1")" || return 1
+  printf '%s' "${hash%% *}"
 }
 
 sha256_string() {
-  printf '%s' "$1" | sha256sum | while read -r hash _; do printf '%s' "$hash"; done
+  local hash
+  hash="$(printf '%s' "$1" | sha256sum)" || return 1
+  printf '%s' "${hash%% *}"
 }
 
 file_contains_nul() {
-  ! cmp -s -- "$1" <(LC_ALL=C tr -d '\000' < "$1")
+  local status=0
+  # Anything but a clean "no match" counts as unsafe, including read errors.
+  LC_ALL=C grep -qaP -e '\x00' -- "$1" || status=$?
+  ((status != 1))
 }
 
 csv_contains() {

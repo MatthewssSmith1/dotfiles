@@ -14,6 +14,7 @@ LEAN_ATTACHMENT_BEGINS=()
 LEAN_ATTACHMENT_ENDS=()
 LEAN_ATTACHMENT_TOKENS=()
 LEAN_ATTACHMENT_BLOCKS=()
+LEAN_ATTACHMENT_BLOCK_HASHES=()
 LEAN_ATTACHMENT_PLACEMENTS=()
 LEAN_ATTACHMENT_MODES=()
 LEAN_ATTACHMENT_ORIGINS=()
@@ -224,11 +225,11 @@ lean_acquire_lock() {
 }
 
 lean_validate_state_file() {
-  local file="$1" value
+  local file="$1" value kind
   validate_home_parent_chain "$file"
   [[ -f "$file" && ! -L "$file" ]] || die "lean deployment state is not a regular file: $file"
   path_owned_by_euid "$file" || die "lean deployment state has an unsafe owner: $file"
-  jq -e '
+  value="$(jq -r '
     def hash_or_null: . == null or (type == "string" and test("^[0-9a-f]{64}$"));
     def attachment_map:
       type == "object" and all(to_entries[];
@@ -264,18 +265,27 @@ lean_validate_state_file() {
     def base:
       (.area | type == "string" and test("^[a-z0-9-]+$")) and
       (.profile == "omarchy" or .profile == "ubuntu");
-    type == "object" and base and
-    keys == ["area","attachments","profile","resources","version"] and .version == 3 and
-    ((.attachments | length) + (.resources | length) > 0) and
-    (.attachments | attachment_map) and (.resources | resource_map)
-  ' "$file" >/dev/null || die "malformed or unknown lean deployment state: $file"
-  [[ "${file##*/}" == "$(jq -r .area "$file").json" ]] || die "lean state area does not match filename: $file"
+    if type == "object" and base and
+      keys == ["area","attachments","profile","resources","version"] and .version == 3 and
+      ((.attachments | length) + (.resources | length) > 0) and
+      (.attachments | attachment_map) and (.resources | resource_map)
+    then
+      "profile \(.profile)", "area \(.area)",
+      (.attachments | keys[] | "attachment \(.)"), (.resources | keys[] | "JSON resource \(.)")
+    else error("malformed") end
+  ' "$file" 2>/dev/null)" && [[ -n "$value" ]] || die "malformed or unknown lean deployment state: $file"
   while IFS= read -r value; do
-    safe_relative_path "$value" || die "unsafe attachment path in lean state: $value"
-  done < <(jq -r '.attachments | keys[]' "$file")
-  while IFS= read -r value; do
-    safe_relative_path "$value" || die "unsafe JSON resource path in lean state: $value"
-  done < <(jq -r '.resources | keys[]' "$file")
+    case "$value" in
+      'profile '*) LEAN_VALIDATED_PROFILE="${value#profile }" ;;
+      'area '*) [[ "${file##*/}" == "${value#area }.json" ]] || die "lean state area does not match filename: $file" ;;
+      'attachment '*|'JSON resource '*)
+        kind=attachment; [[ "$value" != 'JSON resource '* ]] || kind='JSON resource'
+        value="${value#"$kind "}"
+        safe_relative_path "$value" || die "unsafe $kind path in lean state: $value" ;;
+      # A path containing a newline spills onto a line of its own.
+      *) die "unsafe path in lean state: $file" ;;
+    esac
+  done <<< "$value"
 }
 
 lean_validate_all_state() {
@@ -286,7 +296,7 @@ lean_validate_all_state() {
   shopt -s nullglob
   for file in "$dir"/*.json; do
     lean_validate_state_file "$file"
-    profile="$(jq -r .profile "$file")"
+    profile="$LEAN_VALIDATED_PROFILE"
     [[ "$profile" == "$LEAN_PROFILE" ]] ||
       die "existing v2 state uses profile '$profile'; remove its areas with that profile before reapplying profile '$LEAN_PROFILE'"
   done
@@ -302,6 +312,7 @@ lean_begin_area() {
   LEAN_PROFILE="$profile"
   LEAN_ENTRY_KIND="$entry_kind"
   LEAN_STOW_PREFLIGHT_MEMO=""
+  LEAN_APPLY_PREFLIGHT_DONE=false
   LEAN_STATE="$(lean_state_dir)/$area.json"
   LEAN_PACKAGES=()
   LEAN_TARGET_PATHS=()
@@ -313,6 +324,7 @@ lean_begin_area() {
   LEAN_ATTACHMENT_ENDS=()
   LEAN_ATTACHMENT_TOKENS=()
   LEAN_ATTACHMENT_BLOCKS=()
+  LEAN_ATTACHMENT_BLOCK_HASHES=()
   LEAN_ATTACHMENT_PLACEMENTS=()
   LEAN_ATTACHMENT_MODES=()
   LEAN_ATTACHMENT_ORIGINS=()
@@ -383,6 +395,7 @@ lean_add_guarded_attachment() {
   LEAN_ATTACHMENT_ENDS+=("$end")
   LEAN_ATTACHMENT_TOKENS+=("$token")
   LEAN_ATTACHMENT_BLOCKS+=("$block")
+  LEAN_ATTACHMENT_BLOCK_HASHES+=("$(sha256_string "$block")")
   LEAN_ATTACHMENT_PLACEMENTS+=("$placement")
   LEAN_ATTACHMENT_MODES+=("$mode")
   LEAN_ATTACHMENT_REFRESHES+=("$refresh")
@@ -456,19 +469,21 @@ lean_scan_expected_targets() {
 }
 
 lean_scan_packages() {
-  local package layer name root packages_root path relative source parent lexical
+  local package layer name root resolved_root packages_root home path relative source parent
   LEAN_TARGET_PATHS=()
   LEAN_TARGET_SOURCES=()
   LEAN_TARGET_LEXICAL=()
   LEAN_TARGET_OWNER=()
   packages_root="$(cd -- "$DOTFILES_DIR/packages" && pwd -P)"
+  home="$(realpath -m -s -- "$HOME")"
   shopt -s dotglob nullglob globstar
   for package in "${LEAN_PACKAGES[@]}"; do
     layer="${package%%/*}"
     name="${package#*/}"
     root="$DOTFILES_DIR/packages/$layer/$name"
     [[ -d "$root" && ! -L "$root" ]] || die "missing package root: packages/$package"
-    [[ "$(cd -- "$root" && pwd -P)" == "$packages_root/"* ]] || die "package root escapes packages/: $package"
+    resolved_root="$(cd -- "$root" && pwd -P)"
+    [[ "$resolved_root" == "$packages_root/"* ]] || die "package root escapes packages/: $package"
     for path in "$root"/**/*; do
       relative="${path#"$root"/}"
       [[ "$relative" != .stow-local-ignore && "$relative" != .empty-package ]] || continue
@@ -482,13 +497,14 @@ lean_scan_packages() {
       safe_relative_path "$relative" || die "unsafe package payload path: packages/$package/$relative"
       [[ -z "${LEAN_TARGET_OWNER[$relative]+x}" ]] ||
         die "duplicate payload target '$relative' in ${LEAN_TARGET_OWNER[$relative]} and $package"
-      source="$(realpath -e -- "$path")"
-      parent="$(dirname -- "$HOME/$relative")"
-      lexical="$(realpath -m -s --relative-to="$parent" -- "$source")"
+      # Payload symlinks are refused, so the source is already canonical.
+      source="$resolved_root/$relative"
+      parent="$home/$relative"
+      relative_path_from "${parent%/*}" "$source"
       LEAN_TARGET_OWNER["$relative"]="$package"
       LEAN_TARGET_PATHS+=("$relative")
       LEAN_TARGET_SOURCES+=("$source")
-      LEAN_TARGET_LEXICAL+=("$lexical")
+      LEAN_TARGET_LEXICAL+=("$RELATIVE_PATH")
     done
   done
   shopt -u dotglob nullglob globstar
@@ -496,21 +512,29 @@ lean_scan_packages() {
 
 lean_link_is_exact() {
   local index="$1" path="$HOME/${LEAN_TARGET_PATHS[index]}"
-  [[ -L "$path" && "$(stat -c %u -- "$path")" == "$EUID" &&
-    "$(readlink -- "$path")" == "${LEAN_TARGET_LEXICAL[index]}" &&
-    "$(resolve_link "$path")" == "${LEAN_TARGET_SOURCES[index]}" ]]
+  [[ -L "$path" && "$path" -ef "${LEAN_TARGET_SOURCES[index]}" &&
+    "$(find -P "$path" -maxdepth 0 -printf '%U %l')" == "$EUID ${LEAN_TARGET_LEXICAL[index]}" ]]
 }
 
 lean_preflight_links() {
-  local mode="$1" index path
+  local mode="$1" index path position
+  local present=() present_indexes=() records=()
   for index in "${!LEAN_TARGET_PATHS[@]}"; do
     path="$HOME/${LEAN_TARGET_PATHS[index]}"
     validate_home_parent_chain "$path"
     if [[ -e "$path" || -L "$path" ]]; then
-      lean_link_is_exact "$index" || die "unrelated destination conflict: $path"
+      [[ -L "$path" && "$path" -ef "${LEAN_TARGET_SOURCES[index]}" ]] || die "unrelated destination conflict: $path"
+      present+=("$path"); present_indexes+=("$index")
     elif [[ "$mode" == check ]]; then
       die "managed package link is absent: $path"
     fi
+  done
+  ((${#present[@]} > 0)) || return 0
+  # Same test as lean_link_is_exact, with one process for every link.
+  mapfile -d '' -t records < <(find -P "${present[@]}" -maxdepth 0 -printf '%U %l\0')
+  for position in "${!present[@]}"; do
+    [[ "${records[position]:-}" == "$EUID ${LEAN_TARGET_LEXICAL[present_indexes[position]]}" ]] ||
+      die "unrelated destination conflict: ${present[position]}"
   done
 }
 
@@ -539,7 +563,7 @@ lean_run_stow_preflight() {
 
 lean_inspect_attachment() {
   local index="$1" path line inside=false line_number=0 anchor_line=0 begin_line=0
-  local begin_count=0 end_count=0 anchor_count=0 found="" found_hash="" managed="" pending=""
+  local unterminated=false begin_count=0 end_count=0 anchor_count=0 found="" found_hash="" managed="" pending=""
   path="$HOME/${LEAN_ATTACHMENT_PATHS[index]}"
   LEAN_ATTACHMENT_STATUS=absent
   LEAN_ATTACHMENT_CURRENT_ORIGIN=created
@@ -552,12 +576,10 @@ lean_inspect_attachment() {
   LEAN_ATTACHMENT_CURRENT_HASH="$(sha256_file "$path")"
   if [[ ! -s "$path" ]]; then
     LEAN_ATTACHMENT_CURRENT_ORIGIN=existing-empty
-  elif [[ -z "$(tail -c 1 -- "$path")" ]]; then
-    LEAN_ATTACHMENT_CURRENT_ORIGIN=existing-final-newline
   else
-    LEAN_ATTACHMENT_CURRENT_ORIGIN=existing-no-final-newline
+    LEAN_ATTACHMENT_CURRENT_ORIGIN=existing-final-newline
   fi
-  while IFS= read -r line || [[ -n "$line" ]]; do
+  while IFS= read -r line || { [[ -n "$line" ]] && unterminated=true; }; do
     ((line_number += 1))
     if [[ -n "${LEAN_ATTACHMENT_ANCHORS[index]}" && "$line" == "${LEAN_ATTACHMENT_ANCHORS[index]}" ]]; then
       ((anchor_count += 1)); anchor_line="$line_number"
@@ -574,16 +596,19 @@ lean_inspect_attachment() {
       found+=$'\n'"$line"
     fi
   done < "$path"
+  [[ "$unterminated" == false ]] || LEAN_ATTACHMENT_CURRENT_ORIGIN=existing-no-final-newline
   if [[ "$inside" == true || "$begin_count" != "$end_count" || "$begin_count" -gt 1 ||
     ( -n "${LEAN_ATTACHMENT_ANCHORS[index]}" && ( "$anchor_count" != 1 || ( "$begin_count" == 1 && "$begin_line" != $((anchor_line + 1)) ) ) ) ]]; then
     LEAN_ATTACHMENT_STATUS=malformed
   elif ((begin_count == 0)); then
     LEAN_ATTACHMENT_STATUS=absent
   else
-    found_hash="$(sha256_string "$found")"
+    found_hash="${LEAN_ATTACHMENT_BLOCK_HASHES[index]}"
+    [[ "$found" == "${LEAN_ATTACHMENT_BLOCKS[index]}" ]] || found_hash="$(sha256_string "$found")"
     if [[ -f "$LEAN_STATE" ]]; then
-      managed="$(jq -r --arg path "${LEAN_ATTACHMENT_PATHS[index]}" '.attachments[$path].managed_sha256 // ""' "$LEAN_STATE" 2>/dev/null)" || managed=""
-      pending="$(jq -r --arg path "${LEAN_ATTACHMENT_PATHS[index]}" '.attachments[$path].pending_sha256 // ""' "$LEAN_STATE" 2>/dev/null)" || pending=""
+      pending="$(jq -r --arg path "${LEAN_ATTACHMENT_PATHS[index]}" \
+        '.attachments[$path] | "\(.managed_sha256 // "")|\(.pending_sha256 // "")"' "$LEAN_STATE" 2>/dev/null)" || pending='|'
+      managed="${pending%%|*}"; pending="${pending#*|}"
     fi
     if [[ "$found" == "${LEAN_ATTACHMENT_BLOCKS[index]}" && "$managed" == "$found_hash" ]]; then
       LEAN_ATTACHMENT_STATUS=exact
@@ -600,14 +625,9 @@ lean_inspect_attachment() {
   LEAN_ATTACHMENT_FOUND_BLOCK="$found"
 }
 
-lean_state_attachment_field() {
-  local relative="$1" field="$2"
-  jq -er --arg path "$relative" --arg field "$field" '.attachments[$path][$field]' "$LEAN_STATE" 2>/dev/null
-}
-
 lean_preflight_attachments() {
-  local mode="$1" index relative path recorded_id recorded_origin recorded_hash state_count state_path registered state_has
-  local managed pending desired_hash found_hash
+  local mode="$1" index relative path recorded_id recorded_origin recorded_hash state_count state_path registered
+  local managed pending desired_hash record
   LEAN_ATTACHMENT_ORIGINS=()
   LEAN_ATTACHMENT_BEFORE_HASHES=()
   LEAN_ATTACHMENT_MANAGED_HASHES=()
@@ -638,22 +658,20 @@ lean_preflight_attachments() {
     LEAN_ATTACHMENT_PREFLIGHT_STATUSES+=("$LEAN_ATTACHMENT_STATUS")
     LEAN_ATTACHMENT_PREFLIGHT_IDENTITIES+=("$PATH_OBJECT_IDENTITY")
     LEAN_ATTACHMENT_PREFLIGHT_HASHES+=("$LEAN_ATTACHMENT_CURRENT_HASH")
-    state_has=false
-    if [[ -f "$LEAN_STATE" ]] && jq -e --arg path "$relative" '.attachments | has($path)' "$LEAN_STATE" >/dev/null; then state_has=true; fi
-    if [[ "$state_has" == true ]]; then
-      recorded_id="$(lean_state_attachment_field "$relative" id)" || die "lean state is missing attachment ownership: $relative"
-      recorded_origin="$(lean_state_attachment_field "$relative" origin)"
-      recorded_hash="$(jq -er --arg path "$relative" '.attachments[$path].before_sha256 // ""' "$LEAN_STATE")"
+    record=""
+    if [[ -f "$LEAN_STATE" ]]; then
+      record="$(jq -r --arg path "$relative" '.attachments[$path] // empty |
+        [.id, .origin, .before_sha256 // "", .managed_sha256 // "", .pending_sha256 // ""] | join("|")' "$LEAN_STATE")"
+    fi
+    if [[ -n "$record" ]]; then
+      IFS='|' read -r recorded_id recorded_origin recorded_hash managed pending <<< "$record"
       [[ "$recorded_id" == "${LEAN_ATTACHMENT_IDS[index]}" ]] || die "lean attachment identity changed: $relative"
       LEAN_ATTACHMENT_ORIGINS+=("$recorded_origin")
       LEAN_ATTACHMENT_BEFORE_HASHES+=("$recorded_hash")
-      managed="$(jq -r --arg path "$relative" '.attachments[$path].managed_sha256 // ""' "$LEAN_STATE")"
-      pending="$(jq -r --arg path "$relative" '.attachments[$path].pending_sha256 // ""' "$LEAN_STATE")"
-      desired_hash="$(sha256_string "${LEAN_ATTACHMENT_BLOCKS[index]}")"
-      found_hash="$(sha256_string "$LEAN_ATTACHMENT_FOUND_BLOCK")"
+      desired_hash="${LEAN_ATTACHMENT_BLOCK_HASHES[index]}"
       case "$LEAN_ATTACHMENT_STATUS" in
         deployed) [[ "$mode" != apply ]] || pending="$desired_hash" ;;
-        transitioned) managed="$found_hash"; [[ "$mode" != apply ]] || pending="$desired_hash" ;;
+        transitioned) managed="$(sha256_string "$LEAN_ATTACHMENT_FOUND_BLOCK")"; [[ "$mode" != apply ]] || pending="$desired_hash" ;;
         absent) [[ "$mode" != apply ]] || pending="$desired_hash" ;;
       esac
       LEAN_ATTACHMENT_MANAGED_HASHES+=("$managed")
@@ -682,7 +700,7 @@ lean_preflight_attachments() {
       LEAN_ATTACHMENT_ORIGINS+=("$LEAN_ATTACHMENT_CURRENT_ORIGIN")
       LEAN_ATTACHMENT_BEFORE_HASHES+=("$LEAN_ATTACHMENT_CURRENT_HASH")
       LEAN_ATTACHMENT_MANAGED_HASHES+=("")
-      LEAN_ATTACHMENT_PENDING_HASHES+=("$(sha256_string "${LEAN_ATTACHMENT_BLOCKS[index]}")")
+      LEAN_ATTACHMENT_PENDING_HASHES+=("${LEAN_ATTACHMENT_BLOCK_HASHES[index]}")
     fi
   done
 }
@@ -799,7 +817,7 @@ lean_preflight_area() {
         LEAN_APPLY_STATE_EXPECTED=true
       fi
       lean_validate_state_file "$LEAN_STATE"
-      [[ "$(jq -r .profile "$LEAN_STATE")" == "$LEAN_PROFILE" ]] || die "profile mismatch for area '$LEAN_AREA'"
+      [[ "$LEAN_VALIDATED_PROFILE" == "$LEAN_PROFILE" ]] || die "profile mismatch for area '$LEAN_AREA'"
     elif [[ "$mode" != apply ]]; then
       die "lean ownership state is absent for area '$LEAN_AREA'"
     else
@@ -814,6 +832,7 @@ lean_preflight_area() {
   lean_run_stow_preflight "$mode"
   lean_preflight_attachments "$mode"
   lean_preflight_json_resources "$mode"
+  [[ "$mode" != apply ]] || LEAN_APPLY_PREFLIGHT_DONE=true
 }
 
 lean_ensure_directory() {
@@ -989,7 +1008,7 @@ lean_prune_stranded_links() {
   local -A seen=()
   shopt -s dotglob nullglob
   for index in "${!LEAN_TARGET_PATHS[@]}"; do
-    directory="$(dirname -- "$HOME/${LEAN_TARGET_PATHS[index]}")"
+    directory="$HOME/${LEAN_TARGET_PATHS[index]}"; directory="${directory%/*}"
     [[ -z "${seen[$directory]+x}" ]] || continue
     seen["$directory"]=1
     for path in "$directory"/*; do
@@ -1031,7 +1050,7 @@ lean_write_attachment() {
     ( "$PATH_OBJECT_IDENTITY" == absent || "$(sha256_file "$path")" == "$LEAN_ATTACHMENT_CURRENT_HASH" ) ]] ||
     die "guarded attachment changed after preflight: $path"
   if [[ "$status" == exact || "$status" == pending ]]; then
-    LEAN_ATTACHMENT_MANAGED_HASHES[index]="$(sha256_string "${LEAN_ATTACHMENT_BLOCKS[index]}")"
+    LEAN_ATTACHMENT_MANAGED_HASHES[index]="${LEAN_ATTACHMENT_BLOCK_HASHES[index]}"
     LEAN_ATTACHMENT_PENDING_HASHES[index]=""
     return 0
   fi
@@ -1100,13 +1119,16 @@ lean_write_attachment() {
   lean_inspect_attachment "$index"
   [[ "$LEAN_ATTACHMENT_STATUS" == exact || "$LEAN_ATTACHMENT_STATUS" == pending ]] ||
     die "guarded attachment apply did not converge: $path"
-  LEAN_ATTACHMENT_MANAGED_HASHES[index]="$(sha256_string "${LEAN_ATTACHMENT_BLOCKS[index]}")"
+  LEAN_ATTACHMENT_MANAGED_HASHES[index]="${LEAN_ATTACHMENT_BLOCK_HASHES[index]}"
   LEAN_ATTACHMENT_PENDING_HASHES[index]=""
 }
 
 lean_apply_area() {
   local index
-  lean_preflight_area apply
+  # An area that just ran its own apply preflight need not repeat it: every
+  # write below rechecks its target against what that preflight recorded.
+  [[ "$LEAN_APPLY_PREFLIGHT_DONE" == true ]] || lean_preflight_area apply
+  LEAN_APPLY_PREFLIGHT_DONE=false
   if [[ "$LEAN_ENTRY_KIND" == validation-only ]]; then return 0; fi
   # Persist every non-derivable origin before the first managed-object write.
   if ((${#LEAN_ATTACHMENT_PATHS[@]} > 0 || ${#LEAN_JSON_PATHS[@]} > 0)); then

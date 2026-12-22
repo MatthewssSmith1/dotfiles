@@ -194,16 +194,13 @@ run_area() {
   trap cleanup EXIT
   trap 'exit 130' INT
   trap 'exit 143' TERM
-  if [[ "$MODE" == remove ]]; then
-    area_entrypoint remove "$area"
-    return 0
-  fi
-  area_entrypoint preflight "$area"
+  # Every selected area already passed preflight; apply and remove repeat it
+  # themselves immediately before writing.
   if [[ "$MODE" == check ]]; then
     log_success "area '$area' preflight passed for profile '$SELECTED_PROFILE'; no changes made"
     return 0
   fi
-  area_entrypoint apply "$area"
+  area_entrypoint "$MODE" "$area"
 }
 
 run_selected_areas() {

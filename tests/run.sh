@@ -32,6 +32,10 @@ readonly TEST_FILES=(
   "$TEST_DIR/agents_test.sh"
   "$TEST_DIR/herdr_test.sh"
   "$TEST_DIR/desktop_test.sh"
+  "$TEST_DIR/desktop_sync_test.sh"
+  "$TEST_DIR/desktop_menu_test.sh"
+  "$TEST_DIR/desktop_theme_selector_test.sh"
+  "$TEST_DIR/windows_vm_test.sh"
   "$TEST_DIR/opencode_test.sh"
   "$TEST_DIR/secrets_test.sh"
   "$TEST_DIR/windows_terminal_test.sh"
@@ -47,7 +51,7 @@ readonly TEST_FILES=(
 
 # Start historically long suites first; every other suite follows in canonical
 # order. RUN_FILES derives from TEST_FILES, so the lists cannot diverge.
-readonly -a LONG_SUITES=(desktop_test.sh host_test.sh shell_test.sh git_test.sh herdr_test.sh)
+readonly -a LONG_SUITES=(desktop_test.sh desktop_sync_test.sh host_test.sh shell_test.sh git_test.sh herdr_test.sh)
 RUN_FILES=()
 for suite_name in "${LONG_SUITES[@]}"; do
   [[ -f "$TEST_DIR/$suite_name" ]] || fail "LONG_SUITES lists an unknown suite: $suite_name"
@@ -91,8 +95,10 @@ bash_suites=()
 for test_file in "${TEST_FILES[@]}"; do
   [[ "$test_file" == *.py ]] || bash_suites+=("$test_file")
 done
-bash -n "$TEST_DIR/lib/harness.sh" "${bash_suites[@]}" || \
-  fail 'a test file has invalid Bash syntax'
+# bash -n reads only its first operand, so check one file at a time.
+for test_file in "$TEST_DIR/lib/harness.sh" "${bash_suites[@]}"; do
+  bash -n "$test_file" || fail "invalid Bash syntax: ${test_file##*/}"
+done
 
 if [[ "$LIST_ONLY" == true ]]; then
   for test_file in "${TEST_FILES[@]}"; do
