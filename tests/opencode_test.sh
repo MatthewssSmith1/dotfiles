@@ -135,12 +135,12 @@ jq -e -s '
   ($work.agents.posthog | del(.model, .permissions)) == ($personal.agents.posthog | del(.model, .permissions)) and
   $work.agents.posthog.permissions ==
     $personal.agents.posthog.permissions + [{"action":"subagent","resource":"*","effect":"deny"}] and
-  $work.agents.explore.model == "truefoundry-gateway/claude-group/claude-sonnet-5-5#medium" and
-  $work.agents.general.model == "truefoundry-gateway/claude-group/claude-opus-5-5#medium" and
-  $work.agents.compaction.model == "truefoundry-gateway/claude-group/claude-sonnet-5-5#medium" and
-  $work.agents.title.model == "truefoundry-gateway/claude-group/claude-haiku-5-5#low" and
-  $work.agents.posthog.model == "truefoundry-gateway/claude-group/claude-sonnet-5-5#medium" and
-  $work.agents.review.model == "truefoundry-gateway/openai-group/gpt-6.2-sol#high" and
+  $work.agents.explore.model == "truefoundry-gateway/gemini-group/gemini-4-hydrogen#medium" and
+  $work.agents.general.model == "truefoundry-gateway/openai-group/gpt-6.3-astra#medium" and
+  $work.agents.compaction.model == "truefoundry-gateway/gemini-group/gemini-4-neon#medium" and
+  $work.agents.title.model == "truefoundry-gateway/gemini-group/gemini-4-hydrogen#low" and
+  $work.agents.posthog.model == "truefoundry-gateway/gemini-group/gemini-4-hydrogen#medium" and
+  $work.agents.review.model == "truefoundry-gateway/claude-group/claude-opus-5-6#high" and
   $work.agents.review.mode == "subagent" and
   ($work.agents.review.system | type == "string" and length > 0) and
   $work.agents.review.permissions[0] == {"action":"*","resource":"*","effect":"deny"} and
@@ -162,28 +162,30 @@ jq -e -s '
     "baseURL":"https://tfy.promptlens.trilogy.com","apiKey":"{env:TFY_API_KEY}"
   } and
   ($work.providers["truefoundry-gateway"].models | keys) == [
-    "claude-group/claude-fable-5-2",
     "claude-group/claude-haiku-5-5",
-    "claude-group/claude-opus-5-5",
-    "claude-group/claude-sonnet-5-5",
+    "claude-group/claude-opus-5-6",
+    "claude-group/claude-sonnet-5-6",
+    "gemini-group/gemini-4-carbon",
+    "gemini-group/gemini-4-hydrogen",
     "gemini-group/gemini-4-neon",
     "openai-group/gpt-6.2-sol",
     "openai-group/gpt-6.3-astra"
   ] and
-  ([$work.providers["truefoundry-gateway"].models[] | select(has("variants")) |
+  ([$work.providers["truefoundry-gateway"].models[] |
     .settings == {"reasoningEffort":"medium"} and
     .variants == [
-      {"id":"none","settings":{"reasoningEffort":"none"}},
       {"id":"low","settings":{"reasoningEffort":"low"}},
       {"id":"medium","settings":{"reasoningEffort":"medium"}},
       {"id":"high","settings":{"reasoningEffort":"high"}}
-    ]] | length == 7 and all) and
+    ]] | all) and
   ([$work.providers["truefoundry-gateway"].models | to_entries[] |
     if (.key | startswith("claude-group/")) then
       .value.limit == {"context":1000000,"output":128000} and .value.compatibility == {"cacheFormat":"anthropic"}
     elif (.key | startswith("openai-group/")) then
       .value.limit == {"context":1050000,"input":922000,"output":128000} and (.value | has("compatibility") | not)
-    elif .key == "gemini-group/gemini-4-neon" then
+    elif .key == "gemini-group/gemini-4-carbon" then
+      .value.limit == {"context":1048576,"output":32768} and (.value | has("compatibility") | not)
+    elif (.key | startswith("gemini-group/")) then
       .value.limit == {"context":1048576,"output":65536} and (.value | has("compatibility") | not)
     else false end] | all)
 ' "$personal_profile" "$work_profile" >/dev/null || fail 'work OpenCode TrueFoundry-only profile drifted'

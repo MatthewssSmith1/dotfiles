@@ -26,11 +26,11 @@ Pass values directly as `model` on `subagent` calls.
 
 | Role | Value |
 | --- | --- |
-| `heavy` | `truefoundry-gateway/gemini-group/gemini-4-neon#high` |
-| `default` | `truefoundry-gateway/gemini-group/gemini-4-neon#medium` |
-| `worker` | `truefoundry-gateway/gemini-group/gemini-4-neon#medium` |
-| `panel` | `truefoundry-gateway/claude-group/claude-opus-5-5#medium`, `truefoundry-gateway/openai-group/gpt-6.2-sol#medium`, `truefoundry-gateway/gemini-group/gemini-4-neon#medium` |
-| `cross-judge` | `truefoundry-gateway/openai-group/gpt-6.2-sol#medium` |
+| `heavy` | `truefoundry-gateway/openai-group/gpt-6.3-astra#high` |
+| `default` | `truefoundry-gateway/openai-group/gpt-6.3-astra#medium` |
+| `worker` | `truefoundry-gateway/gemini-group/gemini-4-hydrogen#medium` |
+| `panel` | `truefoundry-gateway/openai-group/gpt-6.3-astra#medium`, `truefoundry-gateway/gemini-group/gemini-4-neon#medium` |
+| `cross-judge` | `truefoundry-gateway/claude-group/claude-opus-5-6#high`, `truefoundry-gateway/openai-group/gpt-6.3-astra#high`, `truefoundry-gateway/gemini-group/gemini-4-neon#high` |
 
 ## OpenCode — personal (ChatGPT OAuth)
 
