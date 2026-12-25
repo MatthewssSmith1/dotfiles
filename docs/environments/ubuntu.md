@@ -31,7 +31,7 @@ For areas other than Neovim, review and run the printed manual package or mise g
 
 ## Network Expectations
 
-Network behavior is defined by the canonical [operation matrix](../deployment.md#network-boundaries). Shell startup remain offline. `apply nvim` provisions the shared personal editor, initially using mise Neovim 0.12.4; ordinary LazyVim startup may manage plugins and tools. Other mise fallbacks remain manual. Herdr may refresh its agent-detection manifest during application runtime while keeping version checks disabled.
+Network behavior is defined by the canonical [operation matrix](../deployment.md#network-boundaries). Shell startup remains offline. `apply nvim` provisions the shared personal editor, using the mise-pinned Neovim; ordinary LazyVim startup may manage plugins and tools. Other mise fallbacks remain manual. Herdr may refresh its agent-detection manifest during application runtime while keeping version checks disabled.
 
 Managed Bash startup is always offline. Dotfiles never changes the login shell.
 
@@ -81,7 +81,3 @@ Acceptance covered:
 Ubuntu's AppArmor 4 policy had `kernel.apparmor_restrict_unprivileged_userns=1`, so the denied-network validation sandboxes required a persistent executable-scoped profile for `/usr/bin/unshare` with `flags=(unconfined) { userns, }`. This is narrower than disabling the kernel restriction globally, but applies to every caller of that executable rather than only this repository or account.
 
 This native VPS acceptance is distinct from native Omarchy validation. It does not cover graphical applications, Wayland clipboard integration, local font rendering, terminal-client key translation, or native Omarchy package and refresh behavior. Native Omarchy acceptance is recorded separately in [Omarchy](omarchy.md).
-
-## Retired multiplexer links
-
-After pulling on an older Ubuntu host, run `scripts/retire-ubuntu-tmux` from the original checkout, then apply Bash. Only exact former links are unlinked; keep its output to restore links if returning to the old revision. Packages and real files are preserved. Herdr is the sole managed multiplexer.

@@ -20,7 +20,14 @@ if [[ -z "$mise_bin" ]]; then
   [[ -z "$candidate" || ! -x "$candidate" ]] || mise_bin="$candidate"
 fi
 if [[ -z "$editor" ]]; then
-  selector='aqua:neovim/neovim@0.12.4'
+  # The deployed mise fragment is the only record of the selected version.
+  version="$(sed -n -E 's|^"aqua:neovim/neovim" = "([^"]+)"$|\1|p' \
+    "$HOME/.config/mise/conf.d/50-dotfiles-nvim-ubuntu.toml" 2>/dev/null || true)"
+  if [[ -z "$version" ]]; then
+    printf 'nvim: no selected Neovim version; run apply nvim\n' >&2
+    exit 127
+  fi
+  selector="aqua:neovim/neovim@$version"
   if [[ -z "$mise_bin" ]]; then
     printf 'nvim: mise is missing; run apply nvim\n' >&2
     exit 127

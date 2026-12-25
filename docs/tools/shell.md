@@ -9,7 +9,7 @@ Native Omarchy keeps its regular package-owned `~/.bashrc`, Bash defaults, Stars
 Ubuntu deploys the reviewed portable upstream Bash subset, Starship config, an Ubuntu adapter, the common personal layer, and `dotfiles-secret`. It appends the same concise source block to the host-owned `~/.bashrc`; no login file is created or modified. Removal deletes only the exact managed block and links. When Bash is the account login shell, one of `~/.profile`, `~/.bash_profile`, or `~/.bash_login` must already exist. If none exists, preflight stops with manual guidance; restore a host-owned `~/.profile` that sources `~/.bashrc`.
 
 
-Ubuntu owns the exact `aqua:starship/starship@1.26.0` mise selector. Missing Starship guidance is explicit and manual. Native Bash owns no Starship or Node selector, and Bash never selects Node on either profile.
+Ubuntu owns the exact `aqua:starship/starship` mise selector. Missing Starship guidance is explicit and manual. Native Bash owns no Starship or Node selector, and Bash never selects Node on either profile.
 
 ## Load Order
 

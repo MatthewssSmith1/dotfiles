@@ -27,9 +27,6 @@ readonly ATTACH_TOKEN='dotfiles lean fixture'
 readonly ATTACH_BLOCK="$ATTACH_BEGIN
 source \"\$HOME/.config/lean/personal.bash\"
 $ATTACH_END"
-readonly ATTACH_LEGACY_BLOCK="$ATTACH_BEGIN
-source \"\$HOME/.config/lean/legacy.bash\"
-$ATTACH_END"
 
 reset_lean_home() {
   local name="$1"
@@ -70,13 +67,6 @@ register_attachment() {
     "$ATTACH_TOKEN" "$ATTACH_BLOCK" append 0644
 }
 
-register_legacy_attachment() {
-  lean_begin_area attached omarchy packages
-  lean_add_package common/one
-  lean_add_guarded_attachment bash-rc-v1 .bashrc "$ATTACH_BEGIN" "$ATTACH_END" \
-    "$ATTACH_TOKEN" "$ATTACH_BLOCK" append 0644 false '' "$ATTACH_LEGACY_BLOCK"
-}
-
 register_evolved_attachment() {
   local block="$ATTACH_BEGIN
 source \"\$HOME/.config/lean/evolved.bash\"
@@ -85,13 +75,6 @@ $ATTACH_END"
   lean_add_package common/one
   lean_add_guarded_attachment bash-rc-v1 .bashrc "$ATTACH_BEGIN" "$ATTACH_END" \
     "$ATTACH_TOKEN" "$block" append 0644
-}
-
-downgrade_attachment_state_v1() {
-  local state="$HOME/.local/state/dotfiles/v2/attached.json"
-  jq '{version:1,profile,area,attachments:(.attachments | map_values({id,origin,before_sha256}))}' \
-    "$state" > "$HOME/v1-state.json"
-  mv -fT "$HOME/v1-state.json" "$state"
 }
 
 register_expanded_attachment() {
@@ -233,56 +216,6 @@ lean_remove_area
 assert_same "$HOME/.menu" "$TEST_ROOT/menu-expansion.original"
 pass
 
-# Legacy migration is permitted only when preflight approved that exact object
-# and content, not when an exact or absent attachment becomes legacy afterward.
-reset_lean_home legacy-preflight-binding
-apply_attachment
-register_legacy_attachment
-lean_preflight_area apply
-printf 'native\n%s\n' "$ATTACH_LEGACY_BLOCK" > "$HOME/.bashrc"
-expect_direct_failure 'changed after preflight' lean_write_attachment 0
-[[ "$(< "$HOME/.bashrc")" == $'native\n'"$ATTACH_LEGACY_BLOCK" ]] ||
-  fail 'exact-to-legacy refusal changed attachment bytes'
-
-rm "$HOME/.bashrc"
-register_legacy_attachment
-lean_preflight_area apply
-printf 'native\n%s\n' "$ATTACH_LEGACY_BLOCK" > "$HOME/.bashrc"
-expect_direct_failure 'changed after preflight' lean_write_attachment 0
-[[ "$(< "$HOME/.bashrc")" == $'native\n'"$ATTACH_LEGACY_BLOCK" ]] ||
-  fail 'absent-to-legacy refusal changed attachment bytes'
-
-register_legacy_attachment
-downgrade_attachment_state_v1
-lean_apply_area
-lean_inspect_attachment 0
-[[ "$LEAN_ATTACHMENT_STATUS" == exact ]] || fail 'preflight-approved legacy attachment did not migrate'
-pass
-
-# A known legacy block in owned state is removable without first migrating it.
-reset_lean_home legacy-remove
-printf 'native\n' > "$HOME/.bashrc"
-apply_attachment
-downgrade_attachment_state_v1
-printf 'native\n%s\n' "$ATTACH_LEGACY_BLOCK" > "$HOME/.bashrc"
-register_legacy_attachment
-lean_remove_area
-[[ "$(< "$HOME/.bashrc")" == native ]] || fail 'legacy removal lost unrelated attachment content'
-pass
-
-# Legacy definitions do not bypass v3 managed/pending authorization.
-reset_lean_home legacy-v3-refusal
-printf 'native\n' > "$HOME/.bashrc"
-apply_attachment
-printf 'native\n%s\n' "$ATTACH_LEGACY_BLOCK" > "$HOME/.bashrc"
-cp "$HOME/.bashrc" "$TEST_ROOT/legacy-v3.manual"
-for operation in lean_check_area lean_apply_area lean_remove_area; do
-  register_legacy_attachment
-  expect_direct_failure 'partial, malformed' "$operation"
-  assert_same "$HOME/.bashrc" "$TEST_ROOT/legacy-v3.manual"
-done
-pass
-
 # Existing guarded files retain exact host bytes and mode around the managed
 # block; apply and remove use atomic regular-file replacement.
 reset_lean_home attachment-lifecycle
@@ -374,23 +307,6 @@ grep -Fq 'personal.bash' "$HOME/.bashrc" || fail 'recovery did not advance direc
 register_evolved_attachment
 lean_apply_area
 grep -Fq 'evolved.bash' "$HOME/.bashrc" || fail 'post-recovery evolution did not converge'
-pass
-
-# Hashless deployed state migrates only while live content exactly equals the
-# current desired block; apply writes metadata without changing managed bytes.
-reset_lean_home attachment-hash-migration
-printf 'native\n' > "$HOME/.bashrc"
-apply_attachment
-attachment_state="$HOME/.local/state/dotfiles/v2/attached.json"
-jq '{version:1,profile,area,attachments:(.attachments | map_values({id,origin,before_sha256}))}' \
-  "$attachment_state" > "$HOME/hashless.json"
-mv -fT "$HOME/hashless.json" "$attachment_state"
-attachment_hash="$(sha256_file "$HOME/.bashrc")"
-apply_attachment
-[[ "$(sha256_file "$HOME/.bashrc")" == "$attachment_hash" ]] || fail 'hash metadata migration changed the attachment'
-jq -e '.version == 3 and (.attachments[".bashrc"].managed_sha256 | test("^[0-9a-f]{64}$")) and
-  .attachments[".bashrc"].pending_sha256 == null' "$attachment_state" >/dev/null ||
-  fail 'no-op apply did not migrate hashless attachment state'
 pass
 
 # Repository package payload symlinks are rejected before Stow or state writes.
@@ -541,20 +457,6 @@ if compgen -G "$HOME/.local/state/dotfiles/v2/.attached.json.tmp.*" >/dev/null; 
 fi
 pass
 
-# The first intent publication is bound to the state object observed during
-# preflight, even when a concurrent replacement is semantically identical.
-reset_lean_home preflight-state-binding
-printf 'native\n' > "$HOME/.bashrc"
-apply_attachment
-register_attachment
-lean_preflight_area apply
-state="$HOME/.local/state/dotfiles/v2/attached.json"
-jq . "$state" > "$HOME/reformatted-state.json"
-mv -fT "$HOME/reformatted-state.json" "$state"
-expect_direct_failure 'state changed concurrently' lean_write_state_atomic
-grep -Fq 'source "$HOME/.config/lean/personal.bash"' "$HOME/.bashrc" || fail 'state race changed attachment bytes'
-pass
-
 # A resource-bearing first apply records complete attachment and JSON origins
 # before any object write. Retrying from that intent state converges and never
 # replaces the origins.
@@ -621,43 +523,50 @@ remove_structured
 assert_contains "$(< "$HOME/.bashrc")" native
 pass
 
-# Stable v3 records are idempotent. Prior v1 attachment and v2 resource state
-# remain valid inputs and migrate to v3 on apply.
+# A link stranded by deleting its package file is retired by apply and remove.
+# Links that still resolve, point elsewhere, or are real files are not touched.
+for operation in apply_packages remove_packages; do
+  reset_lean_home "stranded-$operation"
+  apply_packages
+  directory="$HOME/.config/lean"
+  ln -s "$DOTFILES_DIR/packages/common/two/.config/lean/gone" "$directory/gone"
+  ln -s "$DOTFILES_DIR/packages/common/other/.config/lean/gone" "$directory/other-package"
+  ln -s "$TEST_ROOT/nowhere" "$directory/foreign"
+  ln -s "$DOTFILES_DIR/packages/common/one/.one" "$directory/live"
+  printf 'mine\n' > "$directory/file"
+  "$operation"
+  [[ ! -L "$directory/gone" ]] || fail "$operation kept a stranded package link"
+  [[ -L "$directory/other-package" && -L "$directory/foreign" && -L "$directory/live" &&
+    "$(< "$directory/file")" == mine ]] || fail "$operation removed an unrelated object"
+done
+pass
+
+# Stable records are idempotent, bind to one profile, and refuse other formats.
 reset_lean_home state-versions
 printf 'native\n' > "$HOME/.bashrc"
 apply_attachment
 attached_state="$HOME/.local/state/dotfiles/v2/attached.json"
-v3_identity="$(stat -c '%d:%i' "$attached_state")"
+state_identity="$(stat -c '%d:%i' "$attached_state")"
 apply_attachment
-[[ "$(jq -r .version "$attached_state")" == 3 && "$(stat -c '%d:%i' "$attached_state")" == "$v3_identity" ]] ||
-  fail 'stable version-3 state was rewritten'
-jq '{version:1,profile,area,attachments:(.attachments | map_values({id,origin,before_sha256}))}' \
-  "$attached_state" > "$HOME/v1.json"
-mv -fT "$HOME/v1.json" "$attached_state"
-apply_attachment
-[[ "$(jq -r .version "$attached_state")" == 3 ]] || fail 'version-1 attachment state was not migrated'
+[[ "$(jq -r .version "$attached_state")" == 3 && "$(stat -c '%d:%i' "$attached_state")" == "$state_identity" ]] ||
+  fail 'stable state was rewritten'
 write_fixture_json
-printf 'native\n' > "$HOME/.bashrc.structured"
 register_json_only
 lean_apply_area
-jq '.version = 2' "$HOME/.local/state/dotfiles/v2/json-only.json" > "$HOME/v2.json"
-mv -fT "$HOME/v2.json" "$HOME/.local/state/dotfiles/v2/json-only.json"
-lean_begin_area mixed omarchy packages
-[[ "$(jq -r .version "$attached_state")" == 3 && "$(jq -r .version "$HOME/.local/state/dotfiles/v2/json-only.json")" == 2 ]] ||
-  fail 'prior valid state versions were not accepted'
-cp "$HOME/.local/state/dotfiles/v2/json-only.json" "$TEST_ROOT/v2.valid"
-jq '.profile = "ubuntu"' "$TEST_ROOT/v2.valid" > "$HOME/.local/state/dotfiles/v2/json-only.json"
+json_state="$HOME/.local/state/dotfiles/v2/json-only.json"
+cp "$json_state" "$TEST_ROOT/json-state.valid"
+jq '.profile = "ubuntu"' "$TEST_ROOT/json-state.valid" > "$json_state"
 expect_direct_failure "existing v2 state uses profile 'ubuntu'" lean_begin_area mixed omarchy packages
-cp "$TEST_ROOT/v2.valid" "$HOME/.local/state/dotfiles/v2/json-only.json"
-register_json_only
-lean_apply_area
-[[ "$(jq -r .version "$HOME/.local/state/dotfiles/v2/json-only.json")" == 3 ]] || fail 'version-2 resource state was not migrated'
+jq '.version = 2' "$TEST_ROOT/json-state.valid" > "$json_state"
+expect_direct_failure 'malformed or unknown lean deployment state' lean_begin_area mixed omarchy packages
+cp "$TEST_ROOT/json-state.valid" "$json_state"
 pass
 
 # Version-3 state is strict about its version, keys, transition hashes, field scalar types, pointer
 # syntax, and required resource set.
 cp "$HOME/.local/state/dotfiles/v2/json-only.json" "$TEST_ROOT/v3.valid"
 for mutation in \
+  '.version = 1' \
   '.version = 4' \
   '.extra = true' \
   'del(.resources)' \
@@ -703,11 +612,11 @@ expect_direct_failure 'symlinked, non-directory, or escaping parent' apply_json_
 reset_lean_home invalid-json-owner
 write_fixture_json
 apply_with_unsafe_owner() {
-  stat() {
-    if [[ "$1" == -c && "$2" == %u && "${*: -1}" == "$HOME/.config/lean/app.json" ]]; then
-      printf '%s\n' "$((EUID + 1))"
+  find() {
+    if [[ "$2" == "$HOME/.config/lean/app.json" && "${*: -1}" == %U ]]; then
+      printf '%s' "$((EUID + 1))"
     else
-      command stat "$@"
+      command find "$@"
     fi
   }
   apply_json_only
@@ -749,36 +658,6 @@ assert_contains "$(< "$TEST_ROOT/json-child.log")" 'changed concurrently; refusi
 if compgen -G "$HOME/.config/lean/.app.json.tmp.*" >/dev/null; then fail 'JSON temporary file remained after concurrent refusal'; fi
 pass
 
-# A replaced JSON temporary object is never published or deleted by cleanup.
-reset_lean_home replaced-json-temp
-write_fixture_json
-hold="$TEST_ROOT/replaced-json-hold"
-mkdir "$hold"
-HOME="$HOME" TARGET_ROOT="$TARGET_ROOT" DOTFILES_DIR="$DOTFILES_DIR" PATH="$PATH" FAKE_STOW_TRACE="$FAKE_STOW_TRACE" \
-  DOTFILES_TESTING=1 DOTFILES_TEST_HOLD_AT=lean-before-json-rename DOTFILES_TEST_HOLD_DIR="$hold" SCRIPT_NAME=lean-json-temp-child \
-  bash -c '
-    set -Eeuo pipefail
-    source "'$REPO_DIR'/lib/common.sh"
-    source "'$REPO_DIR'/lib/lean_engine.sh"
-    validate_fixture_json() { jq -e '\''.schema == 1 and (.idle.screensaver|type=="number") and (.idle.lock|type=="number")'\'' "$1" >/dev/null; }
-    lean_begin_area json-only omarchy packages
-    lean_add_json_scalar_fields fixture-idle-v1 .config/lean/app.json validate_fixture_json /idle/screensaver integer 600 /idle/lock integer 900
-    lean_apply_area
-  ' > "$TEST_ROOT/replaced-json-child.log" 2>&1 &
-json_child=$!
-wait_for_file "$hold/lean-before-json-rename.ready"
-json_temps=("$HOME"/.config/lean/.app.json.tmp.*)
-[[ ${#json_temps[@]} -eq 1 ]] || fail 'expected one held JSON temporary file'
-rm "${json_temps[0]}"
-printf '{"replacement":true}\n' > "${json_temps[0]}"
-: > "$hold/lean-before-json-rename.release"
-if wait "$json_child"; then fail 'replaced JSON temporary file was published'; fi
-assert_contains "$(< "$TEST_ROOT/replaced-json-child.log")" 'temporary file changed before publication'
-[[ "$(jq -r .idle.lock "$HOME/.config/lean/app.json")" == 300 && "$(jq -r .replacement "${json_temps[0]}")" == true ]] ||
-  fail 'temporary replacement was published or deleted'
-rm "${json_temps[0]}"
-pass
-
 # Shared/exclusive HOME descriptor locks cooperate without creating lock files.
 reset_lean_home lock
 lock_ready="$TEST_ROOT/lock.ready"
@@ -804,14 +683,6 @@ reset_lean_home profile
 apply_attachment omarchy
 expect_direct_failure "existing v2 state uses profile 'omarchy'" apply_attachment ubuntu
 [[ -L "$HOME/.one" && -f "$HOME/.bashrc" ]] || fail 'profile mismatch changed the existing deployment'
-pass
-
-# Any old namespace refuses with actionable manual cleanup guidance.
-reset_lean_home old-state
-mkdir -p "$HOME/.local/state/dotfiles/v1"
-printf '{}\n' > "$HOME/.local/state/dotfiles/v1/fixture.json"
-expect_direct_failure 'use the legacy checkout to remove it, or clean it up manually' apply_packages
-[[ ! -e "$HOME/.one" && ! -e "$HOME/.local/state/dotfiles/v2" ]] || fail 'old-state refusal mutated HOME'
 pass
 
 # Profile parsing preserves ordered qualified closures, validation-only entries,

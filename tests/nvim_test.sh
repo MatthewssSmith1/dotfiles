@@ -3,6 +3,11 @@ set -Eeuo pipefail
 unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/lib/harness.sh"
 
+# The launcher on PATH resolves its runtime from HOME, which the suite replaces.
+NVIM_BIN="$(nvim --headless -u NONE '+lua io.stdout:write(vim.v.progpath)' +qa 2>/dev/null || true)"
+[[ -x "$NVIM_BIN" ]] || fail 'a working nvim is needed to verify the theme module'
+NVIM_PIN="$(repo_pin ubuntu/nvim/.config/mise/conf.d/50-dotfiles-nvim-ubuntu.toml aqua:neovim/neovim)"
+
 [[ -x /usr/bin/stow ]] || fail 'GNU Stow is needed to verify package ignore semantics'
 
 run_area() {
@@ -25,9 +30,9 @@ run_area() {
 
 native="$(make_host nvim-native linux omarchy 4.0.1)"
 mkdir -p "$native/usr/bin"
-printf '#!/bin/sh\nprintf "NVIM v0.12.4\\n"\n' > "$native/usr/bin/nvim"
+printf '#!/bin/sh\nprintf "NVIM v%s\\n"\n' "$NVIM_PIN" > "$native/usr/bin/nvim"
 chmod 755 "$native/usr/bin/nvim"
-record_pacman_ownership "$native" 'neovim 0.12.4-1' /usr/bin/nvim
+record_pacman_ownership "$native" "neovim $NVIM_PIN-1" /usr/bin/nvim
 ubuntu="$(make_host nvim-ubuntu linux)"
 
 for profile in omarchy ubuntu; do
@@ -38,7 +43,7 @@ for profile in omarchy ubuntu; do
   printf 'untouched\n' > "$home/.local/share/nvim-matt/sentinel"
   if [[ "$profile" == ubuntu ]]; then
     mkdir -p "$home/mise/bin"
-    printf '#!/bin/sh\nprintf "NVIM v0.12.4\\n"\n' > "$home/mise/bin/nvim"
+    printf '#!/bin/sh\nprintf "NVIM v%s\\n"\n' "$NVIM_PIN" > "$home/mise/bin/nvim"
     chmod 755 "$home/mise/bin/nvim"
   fi
   if run_area "$home" "$host" "$profile" apply prereq >/dev/null 2>&1; then fail 'prerequisite failure succeeded'; fi
@@ -78,23 +83,6 @@ for profile in omarchy ubuntu; do
   pass
 done
 
-# Old symlink targets are recognized lexically even when deleted from checkout.
-home="$(new_home nvim-migrate)"
-mkdir -p "$home/.config/dotfiles/nvim" "$home/.config/nvim/plugin" "$home/.local/state/dotfiles/v2"
-printf 'native baseline\n' > "$home/.config/nvim/init.lua"
-ln -s "$REPO_DIR/packages/common/nvim/.config/dotfiles/nvim/personal.lua" "$home/.config/dotfiles/nvim/personal.lua"
-block="$(bash -c 'source "$1/lib/areas/nvim.sh"; printf %s "$NVIM_NATIVE_BLOCK"' _ "$REPO_DIR")"
-printf '%s\n' "$block" > "$home/.config/nvim/plugin/dotfiles-personal.lua"
-hash="$(printf '%s' "$block" | sha256sum)"; hash="${hash%% *}"
-jq -cn --arg hash "$hash" '{version:3,area:"nvim",profile:"omarchy",resources:{},attachments:{".config/nvim/plugin/dotfiles-personal.lua":{id:"nvim-native-loader",origin:"created",before_sha256:null,managed_sha256:$hash,pending_sha256:null}}}' > "$home/.local/state/dotfiles/v2/nvim.json"
-if run_area "$home" "$native" omarchy apply editor >/dev/null 2>&1; then fail 'failed editor provision succeeded'; fi
-[[ -L "$home/.config/dotfiles/nvim/personal.lua" && -f "$home/.local/state/dotfiles/v2/nvim.json" ]] || fail 'failed migration lost legacy ownership'
-[[ ! -e "$home/.local/state/dotfiles/v2/nvim.json.migrating" ]] || fail 'migration created a stranded state'
-run_area "$home" "$native" omarchy apply >/dev/null
-[[ ! -L "$home/.config/dotfiles/nvim/personal.lua" && ! -e "$home/.config/nvim/plugin/dotfiles-personal.lua" &&
-  ! -e "$home/.local/state/dotfiles/v2/nvim.json" && "$(< "$home/.config/nvim/init.lua")" == 'native baseline' ]] || fail 'migration failed'
-pass
-
 # Atomic application rewrites must land in a disposable repository directory,
 # without replacing the managed directory link or editing the real checkout.
 fixture="$TEST_ROOT/checkout"
@@ -131,67 +119,18 @@ if run_area "$home" "$native" omarchy apply >/dev/null 2>&1; then fail 'unmanage
   ! -e "$home/.local/bin/nvim" ]] || fail 'preflight conflict caused writes or provisioning'
 pass
 
-# Ubuntu's deleted package links remain identifiable by their literal targets.
-home="$(new_home nvim-ubuntu-migrate)"
-mkdir -p "$home/.config/nvim/lua/config" "$home/.config/dotfiles/nvim" "$home/.local/share/nvim"
-ln -s "$REPO_DIR/packages/upstream/nvim/.config/nvim/init.lua" "$home/.config/nvim/init.lua"
-ln -s "$REPO_DIR/packages/upstream/nvim/.config/nvim/lua/config/lazy.lua" "$home/.config/nvim/lua/config/lazy.lua"
-ln -s "$REPO_DIR/packages/ubuntu/nvim/.config/dotfiles/nvim/ubuntu.lua" "$home/.config/dotfiles/nvim/ubuntu.lua"
-printf 'unmanaged\n' > "$home/.config/nvim/notes.lua"
-printf 'runtime\n' > "$home/.local/share/nvim/sentinel"
-mkdir -p "$home/.local/share/nvim-matt"
-printf 'personal data\n' > "$home/.local/share/nvim-matt/sentinel"
-run_area "$home" "$ubuntu" ubuntu apply >/dev/null
-[[ ! -L "$home/.config/nvim/init.lua" && ! -L "$home/.config/nvim/lua/config/lazy.lua" &&
-  ! -L "$home/.config/dotfiles/nvim/ubuntu.lua" && "$(< "$home/.config/nvim/notes.lua")" == unmanaged &&
-  "$(< "$home/.local/share/nvim/sentinel")" == runtime ]] || fail 'Ubuntu migration removed unrelated data or left old links'
-run_area "$home" "$ubuntu" ubuntu apply >/dev/null
-run_area "$home" "$ubuntu" ubuntu remove >/dev/null
-[[ "$(< "$home/.local/share/nvim-matt/sentinel")" == 'personal data' ]] || fail 'Ubuntu removal changed editor data'
-pass
-
-home="$(new_home nvim-remove-legacy)"
-mkdir -p "$home/.config/nvim/plugin" "$home/.local/state/dotfiles/v2" "$home/.config/dotfiles/nvim"
-printf '%s\n' "$block" > "$home/.config/nvim/plugin/dotfiles-personal.lua"
-ln -s "$REPO_DIR/packages/common/nvim/.config/dotfiles/nvim/personal.lua" "$home/.config/dotfiles/nvim/personal.lua"
-jq -cn --arg hash "$hash" '{version:3,area:"nvim",profile:"omarchy",resources:{},attachments:{".config/nvim/plugin/dotfiles-personal.lua":{id:"nvim-native-loader",origin:"created",before_sha256:null,managed_sha256:$hash,pending_sha256:null}}}' > "$home/.local/state/dotfiles/v2/nvim.json"
-run_area "$home" "$native" omarchy remove >/dev/null
-[[ ! -e "$home/.local/state/dotfiles/v2/nvim.json" && ! -L "$home/.config/dotfiles/nvim/personal.lua" &&
-  ! -e "$home/.config/nvim/plugin/dotfiles-personal.lua" && ! -e "$home/phases" ]] || fail 'legacy removal required runtime or provisioning'
-pass
-
-# Exact legacy source identity, unsafe parent traversal, and unmanaged files.
-home="$(new_home nvim-conflict)"
-mkdir -p "$home/.config/dotfiles/nvim" "$home/.config/nvim"
-ln -s "$REPO_DIR/packages/upstream/nvim/.config/nvim/README.md" "$home/.config/nvim/init.lua"
-printf 'unmanaged\n' > "$home/.config/nvim/README.md"
-run_area "$home" "$native" omarchy apply >/dev/null
-[[ -L "$home/.config/nvim/init.lua" && "$(< "$home/.config/nvim/README.md")" == unmanaged ]] ||
-  fail 'unrelated default-editor objects were removed'
-run_area "$home" "$native" omarchy remove >/dev/null
-pass
-
-home="$(new_home nvim-unsafe-parent)"
-outside="$(new_home nvim-outside)"
-mkdir -p "$home/.config" "$outside/nvim"
-ln -s "$outside" "$home/.config/dotfiles"
-ln -s "$REPO_DIR/packages/common/nvim/.config/dotfiles/nvim/personal.lua" "$outside/nvim/personal.lua"
-if run_area "$home" "$native" omarchy apply >/dev/null 2>&1; then fail 'unsafe legacy parent passed preflight'; fi
-[[ ! -e "$home/.config/nvim-matt/init.lua" && -L "$outside/nvim/personal.lua" ]] || fail 'unsafe parent mutated deployment'
-pass
-
 # Resolve effective native specs without evaluating their Lua; polling survives
 # native's replacement of the entire current theme directory.
 home="$(new_home nvim-theme)"
 mkdir -p "$home/.local/state/omarchy/current/theme"
-theme_dir="$REPO_DIR/packages/upstream/reference/omarchy/themes"
+theme_dir="$REPO_DIR/tests/fixtures/themes"
 module_dir="$REPO_DIR/packages/common/nvim/.config/nvim-matt/lua"
 nvim() {
-  command nvim --cmd 'lua local open=io.open; io.open=function(path,...) if path=="/etc/os-release" then return {read=function() return "ID="..(vim.env.NVIM_THEME_TEST_HOST or "omarchy").."\n" end,close=function() end} end; return open(path,...) end' "$@"
+  "$NVIM_BIN" --cmd 'lua local open=io.open; io.open=function(path,...) if path=="/etc/os-release" then return {read=function() return "ID="..(vim.env.NVIM_THEME_TEST_HOST or "omarchy").."\n" end,close=function() end} end; return open(path,...) end' "$@"
 }
 for slug in everforest catppuccin tokyo-night; do
   printf '%s\n' "$slug" > "$home/.local/state/omarchy/current/theme.name"
-  cp "$theme_dir/$slug/neovim.lua" "$home/.local/state/omarchy/current/theme/neovim.lua"
+  cp "$theme_dir/$slug.lua" "$home/.local/state/omarchy/current/theme/neovim.lua"
   expected=everforest
   [[ "$slug" != catppuccin ]] || expected=catppuccin-mocha
   [[ "$slug" != tokyo-night ]] || expected=tokyonight-night
@@ -205,7 +144,7 @@ result="$(HOME="$home" XDG_STATE_HOME="$home/other-state" NVIM_THEME_MODULE="$mo
   '+lua package.path=vim.env.NVIM_THEME_MODULE.."/?.lua;"..package.path; print(require("config.dotfiles_theme").resolve().colorscheme)' +qa 2>&1)"
 [[ "$result" == *tokyonight-night* && "$result" == *'unsupported native theme'* ]] || fail 'unsupported native Lua was used without a warning'
 printf 'everforest\n' > "$home/.local/state/omarchy/current/theme.name"
-cp "$theme_dir/everforest/neovim.lua" "$home/.local/state/omarchy/current/theme/neovim.lua"
+cp "$theme_dir/everforest.lua" "$home/.local/state/omarchy/current/theme/neovim.lua"
 printf '\n-- user note\n' >> "$home/.local/state/omarchy/current/theme/neovim.lua"
 result="$(HOME="$home" NVIM_THEME_MODULE="$module_dir" nvim --headless -u NONE \
   '+lua package.path=vim.env.NVIM_THEME_MODULE.."/?.lua;"..package.path; print(require("config.dotfiles_theme").resolve().colorscheme)' +qa 2>&1)"
@@ -224,7 +163,7 @@ result="$(HOME="$home" DOTFILES_NVIM_PROVISIONING=1 NVIM_THEME_MODULE="$module_d
 [[ "$result" == provision=habamax ]] || fail 'provision selected native colorscheme before plugin install'
 # A changed native spec with the same slug must be applied once after success;
 # failure keeps its identity pending until a later poll succeeds.
-cp "$theme_dir/everforest/neovim.lua" "$home/.local/state/omarchy/current/theme/neovim.lua"
+cp "$theme_dir/everforest.lua" "$home/.local/state/omarchy/current/theme/neovim.lua"
 result="$(HOME="$home" NVIM_THEME_MODULE="$module_dir" nvim --headless -u NONE \
   '+lua package.path=vim.env.NVIM_THEME_MODULE.."/?.lua;"..package.path; local m=require("config.dotfiles_theme"); local calls=0; vim.cmd.colorscheme=function() calls=calls+1; if calls==1 then error("transient") end end; package.loaded.everforest={setup=function() end}; m.watch(); local path=vim.env.HOME.."/.local/state/omarchy/current/theme/neovim.lua"; local lines=vim.fn.readfile(path); table.insert(lines,"-- updated"); vim.fn.writefile(lines,path); vim.wait(3300); print("watch-attempts="..calls)' +qa 2>&1)"
 [[ "$result" == *watch-attempts=2* ]] || fail "watcher did not retry changed same-slug native input: $result"

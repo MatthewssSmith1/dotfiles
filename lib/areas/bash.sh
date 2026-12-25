@@ -6,7 +6,8 @@ readonly BASH_RC_TOKEN='dotfiles managed bash'
 readonly BASH_RC_BLOCK="$BASH_RC_BEGIN
 . \"\$HOME/.config/dotfiles/bash/rc.bash\"
 $BASH_RC_END"
-readonly BASH_STARSHIP_SELECTOR='aqua:starship/starship@1.26.0'
+BASH_STARSHIP_SELECTOR="aqua:starship/starship@$(mise_pin ubuntu/bash/.config/mise/conf.d/40-dotfiles-bash-ubuntu.toml aqua:starship/starship)"
+readonly BASH_STARSHIP_SELECTOR
 
 register_bash_area() {
   local package refresh=false
@@ -52,9 +53,9 @@ validate_bash_closure() {
   for index in "${!LEAN_TARGET_PATHS[@]}"; do
     relative="${LEAN_TARGET_PATHS[index]}"
     source="${LEAN_TARGET_SOURCES[index]}"
-    mode=644
-    case "$relative" in .local/share/dotfiles/bin/*|.local/bin/dotfiles-secret) mode=755 ;; esac
-    [[ "$(stat -c %a -- "$source")" == "$mode" ]] || die "unexpected Bash payload mode for $relative"
+    mode=data
+    case "$relative" in .local/share/dotfiles/bin/*|.local/bin/dotfiles-secret) mode=executable ;; esac
+    payload_mode_ok "$source" "$mode" || die "unexpected Bash payload mode for $relative"
     case "$relative" in *.bash|.local/share/dotfiles/bin/*|.local/bin/dotfiles-secret) bash -n "$source" || die "invalid Bash payload syntax: $relative" ;; esac
   done
 }

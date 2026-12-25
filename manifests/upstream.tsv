@@ -1,0 +1,12 @@
+# Omarchy release tag recorded by scripts/upstream; change it with `sync`.
+pin	v4.6.1
+# file	<Omarchy path>	<repository destination>
+file	config/git/config	packages/upstream/git/.config/git/config
+file	config/starship.toml	packages/upstream/starship/.config/starship.toml
+file	default/bash/shell	packages/upstream/bash/.config/dotfiles/upstream/bash/shell
+file	default/bash/aliases	packages/upstream/bash/.config/dotfiles/upstream/bash/aliases
+file	default/bash/inputrc	packages/upstream/bash/.config/dotfiles/upstream/bash/inputrc
+file	config/herdr/config.toml	packages/ubuntu/herdr/.config/herdr/config.toml
+file	themes/catppuccin/colors.toml	packages/common/tools/.local/share/dotfiles/themes/catppuccin/colors.toml
+file	themes/everforest/colors.toml	packages/common/tools/.local/share/dotfiles/themes/everforest/colors.toml
+file	themes/tokyo-night/colors.toml	packages/common/tools/.local/share/dotfiles/themes/tokyo-night/colors.toml

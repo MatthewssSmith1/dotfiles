@@ -1,18 +1,10 @@
-# Personal Neovim area. Legacy default-editor objects are retired only after provisioning.
+# Personal Neovim area.
 source "$(dirname -- "${BASH_SOURCE[0]}")/../nvim-provision.sh"
 
-readonly NVIM_VERSION=0.12.4
+NVIM_VERSION="$(mise_pin ubuntu/nvim/.config/mise/conf.d/50-dotfiles-nvim-ubuntu.toml aqua:neovim/neovim)"
+readonly NVIM_VERSION
 readonly NVIM_SELECTOR="aqua:neovim/neovim@$NVIM_VERSION"
 readonly NVIM_CONFIG_SOURCE='.config/nvim-matt'
-readonly NVIM_NATIVE_LOADER='.config/nvim/plugin/dotfiles-personal.lua'
-readonly NVIM_NATIVE_BEGIN='-- >>> dotfiles nvim >>>'
-readonly NVIM_NATIVE_END='-- <<< dotfiles nvim <<<'
-readonly NVIM_NATIVE_BLOCK="$NVIM_NATIVE_BEGIN
-local personal = vim.fn.expand('~/.config/dotfiles/nvim/personal.lua')
-if (vim.uv or vim.loop).fs_stat(personal) then
-  dofile(personal)
-end
-$NVIM_NATIVE_END"
 
 register_nvim_area() {
   local package
@@ -102,74 +94,6 @@ nvim_remove_config_link() {
   rm -- "$path"
 }
 
-# Old links may be dangling after the old package was removed from the checkout.
-# Compare the literal link destination, never the existence of its target.
-nvim_legacy_links() {
-  local relative="$1" path="$HOME/$relative" target root="$DOTFILES_DIR/packages" name layer suffix
-  validate_home_parent_chain "$path"
-  [[ -L "$path" ]] || return 1
-  case "$relative" in
-    .config/dotfiles/nvim/personal.lua|.config/dotfiles/nvim/ubuntu.lua|.local/share/dotfiles/bin/nvim-restore|\
-    .config/nvim/.gitignore|.config/nvim/.neoconf.json|.config/nvim/LICENSE|.config/nvim/README.md|\
-    .config/nvim/init.lua|.config/nvim/lazy-lock.json|.config/nvim/lazyvim.json|.config/nvim/stylua.toml|\
-    .config/nvim/lua/config/autocmds.lua|.config/nvim/lua/config/keymaps.lua|\
-    .config/nvim/lua/config/lazy.lua|.config/nvim/lua/config/options.lua|\
-    .config/nvim/lua/config/remote_clipboard.lua|.config/nvim/lua/dotfiles_policy.lua|\
-    .config/nvim/lua/plugins/all-themes.lua|.config/nvim/lua/plugins/disable-news-alert.lua|\
-    .config/nvim/lua/plugins/dotfiles-runtime-policy.lua|.config/nvim/lua/plugins/example.lua|\
-    .config/nvim/lua/plugins/neo-tree.lua|.config/nvim/lua/plugins/omarchy-theme-hotreload.lua|\
-    .config/nvim/lua/plugins/snacks-animated-scrolling-off.lua|.config/nvim/lua/plugins/theme.lua|\
-    .config/nvim/plugin/after/transparency.lua) ;;
-    *) return 1 ;;
-  esac
-  case "$relative" in
-    .config/dotfiles/nvim/personal.lua) layer=common ;;
-    .config/nvim/lua/dotfiles_policy.lua|.config/nvim/lua/plugins/dotfiles-runtime-policy.lua|\
-    .config/nvim/lua/plugins/neo-tree.lua|.config/nvim/lua/plugins/theme.lua|\
-    .config/dotfiles/nvim/ubuntu.lua|.local/share/dotfiles/bin/nvim-restore) layer=ubuntu ;;
-    *) layer=upstream ;;
-  esac
-  suffix="$relative"
-  target="$(readlink -- "$path")"
-  name="$(realpath -m -s -- "$target")"
-  # Resolve relative lexical text against the link's directory without following it.
-  [[ "$target" == /* ]] || name="$(realpath -m -s -- "$(dirname -- "$path")/$target")"
-  [[ "$name" == "$root/$layer/nvim/$suffix" ]]
-}
-
-nvim_old_targets() {
-  local path relative
-  NVIM_OLD_LINKS=()
-  for path in "$HOME/.config/dotfiles/nvim/personal.lua" "$HOME/.config/dotfiles/nvim/ubuntu.lua" \
-    "$HOME/.local/share/dotfiles/bin/nvim-restore" "$HOME/.config/nvim"/* \
-    "$HOME/.config/nvim"/.[!.]* "$HOME/.config/nvim"/..?* \
-    "$HOME/.config/nvim/lua"/{config,plugins}/* "$HOME/.config/nvim/plugin/after"/*; do
-    relative="${path#"$HOME"/}"
-    validate_home_parent_chain "$path"
-    [[ -L "$path" ]] || continue
-    if nvim_legacy_links "$relative"; then NVIM_OLD_LINKS+=("$relative"); fi
-  done
-}
-
-nvim_legacy_state() {
-  local state="$HOME/.local/state/dotfiles/v2/nvim.json"
-  NVIM_OLD_STATE=false
-  [[ -e "$state" || -L "$state" ]] || return 0
-  lean_validate_state_file "$state"
-  [[ "$(jq -r .profile "$state")" == omarchy && "$SELECTED_PROFILE" == omarchy ]] || die 'unexpected Neovim ownership state'
-  jq -e --arg path "$NVIM_NATIVE_LOADER" '.area == "nvim" and (.attachments | keys) == [$path] and
-    .attachments[$path].id == "nvim-native-loader" and (.resources // {} | length) == 0' "$state" >/dev/null ||
-    die 'unknown native Neovim attachment ownership'
-  # Use the original block and the lean attachment inspection/removal primitives.
-  lean_add_guarded_attachment nvim-native-loader "$NVIM_NATIVE_LOADER" \
-    "$NVIM_NATIVE_BEGIN" "$NVIM_NATIVE_END" 'dotfiles nvim' "$NVIM_NATIVE_BLOCK" append 0644 true
-  lean_preflight_attachments remove
-  NVIM_OLD_STATE=true
-  LEAN_ATTACHMENT_IDS=(); LEAN_ATTACHMENT_PATHS=(); LEAN_ATTACHMENT_BEGINS=(); LEAN_ATTACHMENT_ENDS=()
-  LEAN_ATTACHMENT_TOKENS=(); LEAN_ATTACHMENT_BLOCKS=(); LEAN_ATTACHMENT_LEGACY_BLOCKS=()
-  LEAN_ATTACHMENT_PLACEMENTS=(); LEAN_ATTACHMENT_MODES=(); LEAN_ATTACHMENT_REFRESHES=(); LEAN_ATTACHMENT_ANCHORS=()
-}
-
 validate_nvim_runtime() {
   local binary identity output version package_version
   if [[ "$SELECTED_PROFILE" == omarchy ]]; then
@@ -236,55 +160,25 @@ nvim_check_readiness() {
 preflight_nvim() {
   register_nvim_area
   validate_nvim_closure
-  nvim_old_targets
-  nvim_legacy_state
   nvim_preflight_config_link "$MODE"
-  lean_refuse_v1_state
   lean_validate_all_state
-  if [[ "$MODE" == apply ]]; then
-    lean_preflight_links apply
-    lean_run_stow_preflight apply
-  else
-    # A legacy attachment remains valid during migration, but a check requires
-    # the new personal deployment and a fully retired old attachment.
-    [[ "$NVIM_OLD_STATE" != true || "$MODE" == remove ]] || die 'legacy Neovim loader still attached; run apply nvim'
-    lean_preflight_links "$MODE"
-    lean_run_stow_preflight "$MODE"
-    if [[ "$MODE" == check ]]; then
-      validate_nvim_runtime && validate_nvim_prerequisites || return 1
-      nvim_check_plugins || return 1
-      nvim_check_readiness || return 1
-    fi
+  lean_preflight_links "$MODE"
+  lean_run_stow_preflight "$MODE"
+  if [[ "$MODE" == check ]]; then
+    validate_nvim_runtime && validate_nvim_prerequisites || return 1
+    nvim_check_plugins || return 1
+    nvim_check_readiness || return 1
   fi
-}
-
-nvim_retire_legacy() {
-  local relative path index=0
-  for relative in "${NVIM_OLD_LINKS[@]}"; do
-    path="$HOME/$relative"
-    nvim_legacy_links "$relative" || die "old Neovim link changed: $path"
-    rm -- "$path"
-  done
-  [[ "$NVIM_OLD_STATE" == true ]] || return 0
-  lean_add_guarded_attachment nvim-native-loader "$NVIM_NATIVE_LOADER" \
-    "$NVIM_NATIVE_BEGIN" "$NVIM_NATIVE_END" 'dotfiles nvim' "$NVIM_NATIVE_BLOCK" append 0644 true
-  lean_preflight_attachments remove
-  lean_remove_attachment "$index"
-  lean_validate_state_file "$LEAN_STATE"
-  rm -- "$LEAN_STATE"
 }
 
 apply_nvim() {
   preflight_nvim
   nvim_provision_prerequisites
-  # This package-only area needs only Stow. The legacy attachment state stays
-  # in place until the newly provisioned editor is usable.
   lean_preflight_links apply
   lean_run_stow_preflight apply
   lean_apply_stow
   nvim_apply_config_link
   nvim_provision_editor
-  nvim_retire_legacy
   log_success 'personal Neovim deployed and provisioned'
 }
 
@@ -292,6 +186,5 @@ remove_nvim() {
   MODE=remove preflight_nvim
   lean_remove_stow
   nvim_remove_config_link
-  nvim_retire_legacy
   log_success 'removed personal Neovim links; retained editor data and installed tools'
 }

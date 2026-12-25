@@ -171,8 +171,9 @@ check_omarchy_core_drift() {
     log_error 'Omarchy core has no accepted package identity'
     return 1
   }
-  accepted="$(jq -er '[.sources[] | select(.repository == "https://github.com/basecamp/omarchy") | .release] | unique | if length == 1 then .[0] else error("ambiguous Omarchy release") end' "$DOTFILES_DIR/manifests/sources.json")" || {
-    log_error 'active source manifest has no unique Omarchy release'
+  accepted="$(sed -n -E 's/^pin\t(v4\.[0-9.]+)$/\1/p' "$DOTFILES_DIR/manifests/upstream.tsv")"
+  [[ -n "$accepted" ]] || {
+    log_error 'manifests/upstream.tsv records no Omarchy release'
     return 1
   }
   accepted="omarchy ${accepted#v}"

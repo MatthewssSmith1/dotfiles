@@ -11,6 +11,8 @@ fi
 home="$TEST_ROOT/home with spaces"
 mkdir -p "$home/.local/bin" "$home/editor/bin" "$home/node/bin" "$TEST_ROOT/bin"
 cp "$launcher" "$home/.local/bin/nvim"
+mkdir -p "$home/.config/mise/conf.d"
+printf '[tools]\n"aqua:neovim/neovim" = "1.2.3"\n' > "$home/.config/mise/conf.d/50-dotfiles-nvim-ubuntu.toml"
 # Relocate fixed system paths in the disposable copy. Never launch the host's
 # real editor or mise; exercise both distro branches on either Linux host.
 python3 - "$home/.local/bin/nvim" "$TEST_ROOT/system" <<'PYTHON'
@@ -25,7 +27,7 @@ path.write_text(text)
 PYTHON
 chmod +x "$home/.local/bin/nvim"
 printf '#!/bin/bash\nprintf "%%s\n" "$NVIM_APPNAME" "$PATH" "$@" > "$HOME/editor-output"\nprintf "%%s\n" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME" > "$HOME/editor-roots"\nexit 23\n' > "$home/editor/bin/nvim"
-printf '#!/bin/bash\nif [[ "$1" == where && "$2" == -C && "$3" == "$HOME" ]]; then\n  case "$4" in aqua:neovim/neovim@0.12.4) printf "%%s\n" "$HOME/editor";; node@lts) printf "%%s\n" "$HOME/node";; esac\nelse exit 1; fi\n' > "$TEST_ROOT/bin/mise"
+printf '#!/bin/bash\nif [[ "$1" == where && "$2" == -C && "$3" == "$HOME" ]]; then\n  case "$4" in aqua:neovim/neovim@1.2.3) printf "%%s\n" "$HOME/editor";; node@lts) printf "%%s\n" "$HOME/node";; esac\nelse exit 1; fi\n' > "$TEST_ROOT/bin/mise"
 printf '#!/bin/bash\nif [[ "$1" == -e ]]; then exit 0; fi\n' > "$home/node/bin/node"
 printf '#!/bin/bash\ncommand -v node >/dev/null || exit 1\nprintf "10.0.0\n"\n' > "$home/node/bin/npm"
 chmod +x "$home/editor/bin/nvim" "$home/node/bin/node" "$home/node/bin/npm" "$TEST_ROOT/bin/mise"

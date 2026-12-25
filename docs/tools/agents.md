@@ -37,13 +37,13 @@ Work sets `CLAUDE_CONFIG_DIR=~/.local/share/dotfiles/agents/work/claude`, includ
 
 IDE/Desktop launches do not pass through this launcher. To apply the same preferences for clients reading user settings, set `"autoMemoryEnabled": false` and `"attribution": {"commit": "", "pr": ""}` in the host-owned `~/.claude/settings.json`, preserving its other keys. Existing memory files remain intact. Start a fresh shell after deploying Bash changes and restart Claude Code to load changed settings.
 
-Apply and removal retire exact links left by earlier managed layouts (`~/.config/dotfiles/claude/settings.json` and `~/.claude/rules/pstack-models.md`); check reports them. Removing Agents deletes its exact overlay/launcher links along with its other managed payloads and bridges. It preserves the user settings file, so a manually configured user preference remains in effect.
+Removing Agents deletes its exact overlay/launcher links along with its other managed payloads and bridges. It preserves the user settings file, so a manually configured user preference remains in effect.
 
 ## Personal Skills
 
 The globally deployed universal inventory is `arena`, `discuss`, `grilling`, `handoff`, `mockup`, `pstack`, `retro`, `schema-doc`, `setup-repo-skills`, `unpack`, `unslop`, and `writing-for-agents`; Claude sees the same directories through exact aliases. The Claude-only inventory is `delegate`, with its references `codex.md`, `opencode.md`, and `parallel-worktrees.md`; see [pstack and delegate](#pstack-and-delegate). Their complete contents live in [`packages/common/agents`](../../packages/common/agents) and change through normal Git review. The repository-local `applying-dotfiles` and `updating-dependencies` skills remain project-scoped.
 
-[`scripts/agent-skills`](../../scripts/agent-skills) verifies the package inventory, skill frontmatter, regular-file structure, and file modes offline. It does not use a separate lock or schema and does not fetch or update skills.
+[`scripts/agent-skills`](../../scripts/agent-skills) verifies the package inventory, skill frontmatter, regular-file structure, and executable bits offline. It does not use a separate lock or schema and does not fetch or update skills.
 
 ## pstack and delegate
 

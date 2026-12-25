@@ -6,8 +6,6 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/lib/harness.sh"
 
 fake_bin="$TEST_ROOT/bin"
 install_fake_stow "$fake_bin"
-export DBUS_SESSION_BUS_ADDRESS="unix:path=$TEST_ROOT/no-bus" XDG_RUNTIME_DIR="$TEST_ROOT/runtime"
-mkdir -m 700 "$XDG_RUNTIME_DIR"
 cat > "$fake_bin/systemctl" <<'EOF'
 #!/bin/bash
 set -eu
@@ -100,131 +98,30 @@ assert_managed_links() {
   done
 }
 
-# Profiles retain reviewed boundaries, native V2 fields, and distinct mode colors.
+# The profile overlays keep their security boundaries: work reaches only the
+# gateway, PostHog tools stay with the PostHog agent, and secrets stay in the
+# environment. Models, colors, and prompts are preferences and are not tested.
 personal_profile="$REPO_DIR/packages/common/opencode/.config/dotfiles/opencode/personal.jsonc"
 work_profile="$REPO_DIR/packages/common/opencode/.config/dotfiles/opencode/work.jsonc"
 cli_profile="$REPO_DIR/packages/common/opencode/.config/dotfiles/opencode/cli.json"
+for profile in "$personal_profile" "$work_profile"; do
+  jq -e '
+    (has("permission") or has("agent") or has("provider") or has("plugin") or has("theme") | not) and
+    any(.permissions[]; . == {"action":"posthog_*","resource":"*","effect":"deny"}) and
+    ([.agents | to_entries[] | select(any(.value.permissions[]?; .effect == "allow" and (.action | startswith("posthog")))) | .key] == ["posthog"])
+  ' "$profile" >/dev/null || fail "OpenCode profile boundaries drifted: $profile"
+done
 jq -e '
-  (has("providers") | not) and .model == "openai/gpt-6.3-astra" and .policies[1].resource == "openai" and (has("instructions") | not) and
-  .update == "disable" and
-  .plugins == ["-opencode.config.compatibility", "{env:DOTFILES_OPENCODE_PLUGIN_DIR}"] and
-  .skills == ["{env:HOME}/.agents/skills"] and
-  .experimental == {"todo": true} and
-  (.commands.pstack.description | type == "string" and length > 0) and
-  (.commands.pstack.template | contains("pstack") and contains("$ARGUMENTS")) and
-  .agents.build.color == "#7aa2f7" and .agents.plan.color == "#ff9e64" and
-  .agents.explore.model == "openai/gpt-6.2-sol-fast#medium" and
-  .agents.general.model == "openai/gpt-6.3-astra#medium" and
-  .agents.compaction.model == "openai/gpt-6.2-sol-fast#medium" and
-  .agents.title.model == "openai/gpt-6-luna#low" and
-  .agents.posthog.model == "openai/gpt-6.2-sol#low" and
-  (.agents | has("poteto-agent") | not) and
-  (.agents | has("comment-sicko") | not) and
-  .mcp.servers.posthog == {"type":"remote","url":"https://mcp.posthog.com/mcp","disabled":false,"codemode":false} and
-  (.agents.posthog.system | type == "string" and length > 0)
-' "$personal_profile" >/dev/null || fail 'personal OpenCode native ChatGPT OAuth profile drifted'
-jq -e -s '
-  .[0] as $personal | .[1] as $work |
-  ($work | has("model") | not) and
-  ($work | has("instructions") | not) and
-  $work.permissions == $personal.permissions and
-  $work.experimental == $personal.experimental and
-  $work.commands == $personal.commands and
-  ($work.agents | del(.explore, .general, .compaction, .title, .posthog, .review)) ==
-    ($personal.agents | del(.explore, .general, .compaction, .title, .posthog)) and
-  ($work.agents.posthog | del(.model, .permissions)) == ($personal.agents.posthog | del(.model, .permissions)) and
-  $work.agents.posthog.permissions ==
-    $personal.agents.posthog.permissions + [{"action":"subagent","resource":"*","effect":"deny"}] and
-  $work.agents.explore.model == "truefoundry-gateway/gemini-group/gemini-4-hydrogen#medium" and
-  $work.agents.general.model == "truefoundry-gateway/openai-group/gpt-6.3-astra#medium" and
-  $work.agents.compaction.model == "truefoundry-gateway/gemini-group/gemini-4-neon#medium" and
-  $work.agents.title.model == "truefoundry-gateway/gemini-group/gemini-4-hydrogen#low" and
-  $work.agents.posthog.model == "truefoundry-gateway/gemini-group/gemini-4-hydrogen#medium" and
-  $work.agents.review.model == "truefoundry-gateway/claude-group/claude-opus-5-6#high" and
-  $work.agents.review.mode == "subagent" and
-  ($work.agents.review.system | type == "string" and length > 0) and
-  $work.agents.review.permissions[0] == {"action":"*","resource":"*","effect":"deny"} and
-  $work.agents.review.permissions[-1] == {"action":"subagent","resource":"*","effect":"deny"} and
-  ([$work.agents.review.permissions[] | select(.effect == "allow") | .action] - ["read","grep","glob","skill","external_directory","shell"]) == [] and
-  ([$work.agents.review.permissions[] | select(.action == "shell") | .resource] ==
-    ["git diff*","git log*","git show*","git status*"]) and
-  ([$work.agents[].model | strings | select(startswith("truefoundry-gateway/") | not)] == []) and
-  $work.plugins == $personal.plugins and
-  $work.skills == $personal.skills and
-  $work.mcp == $personal.mcp and
-  ($work.providers | keys) == ["truefoundry-gateway"] and
-  $work.policies == [
+  .policies == [
     {"action":"provider.use","resource":"*","effect":"deny"},
     {"action":"provider.use","resource":"truefoundry-gateway","effect":"allow"}
   ] and
-  $work.providers["truefoundry-gateway"].package == "aisdk:@ai-sdk/openai-compatible" and
-  $work.providers["truefoundry-gateway"].settings == {
-    "baseURL":"https://tfy.promptlens.trilogy.com","apiKey":"{env:TFY_API_KEY}"
-  } and
-  ($work.providers["truefoundry-gateway"].models | keys) == [
-    "claude-group/claude-haiku-5-5",
-    "claude-group/claude-opus-5-6",
-    "claude-group/claude-sonnet-5-6",
-    "gemini-group/gemini-4-carbon",
-    "gemini-group/gemini-4-hydrogen",
-    "gemini-group/gemini-4-neon",
-    "openai-group/gpt-6.2-sol",
-    "openai-group/gpt-6.3-astra"
-  ] and
-  ([$work.providers["truefoundry-gateway"].models[] |
-    .settings == {"reasoningEffort":"medium"} and
-    .variants == [
-      {"id":"low","settings":{"reasoningEffort":"low"}},
-      {"id":"medium","settings":{"reasoningEffort":"medium"}},
-      {"id":"high","settings":{"reasoningEffort":"high"}}
-    ]] | all) and
-  ([$work.providers["truefoundry-gateway"].models | to_entries[] |
-    if (.key | startswith("claude-group/")) then
-      .value.limit == {"context":1000000,"output":128000} and .value.compatibility == {"cacheFormat":"anthropic"}
-    elif (.key | startswith("openai-group/")) then
-      .value.limit == {"context":1050000,"input":922000,"output":128000} and (.value | has("compatibility") | not)
-    elif .key == "gemini-group/gemini-4-carbon" then
-      .value.limit == {"context":1048576,"output":32768} and (.value | has("compatibility") | not)
-    elif (.key | startswith("gemini-group/")) then
-      .value.limit == {"context":1048576,"output":65536} and (.value | has("compatibility") | not)
-    else false end] | all)
-' "$personal_profile" "$work_profile" >/dev/null || fail 'work OpenCode TrueFoundry-only profile drifted'
-for profile in "$personal_profile" "$work_profile"; do
-  jq -e '
-    (has("permission") or has("agent") or has("provider") or has("plugin") | not) and
-    .permissions == [
-      {"action":"posthog_*","resource":"*","effect":"deny"}
-    ]
-  ' "$profile" >/dev/null || fail "OpenCode PostHog restrictions drifted: $profile"
-done
-jq -e '
-  ([.agents | to_entries[] | select(.value | has("permissions")) | .key] == ["posthog"]) and
-  .agents.posthog.permissions == [
-    {"action":"posthog_*","resource":"*","effect":"allow"},
-    {"action":"edit","resource":"*","effect":"deny"}
-  ]
-' "$personal_profile" >/dev/null || fail "OpenCode PostHog restrictions drifted: $personal_profile"
-jq -e '
-  ([.agents | to_entries[] | select(.value | has("permissions")) | .key] == ["posthog","review"]) and
-  .agents.posthog.permissions == [
-    {"action":"posthog_*","resource":"*","effect":"allow"},
-    {"action":"edit","resource":"*","effect":"deny"},
-    {"action":"subagent","resource":"*","effect":"deny"}
-  ]
-' "$work_profile" >/dev/null || fail "OpenCode PostHog restrictions drifted: $work_profile"
-jq -e '.keybinds == {
-  "app.exit":"<leader>q",
-  "session.queued_prompts":"none",
-  "prompt.clear":"<leader>k",
-  "prompt.stash":"ctrl+s",
-  "prompt.stash.pop":"ctrl+y",
-  "prompt.queue":"none",
-  "input.newline":"ctrl+return,shift+return,alt+return,ctrl+j"
-}' "$cli_profile" >/dev/null || fail 'shared OpenCode CLI bindings drifted'
+  (.providers | keys) == ["truefoundry-gateway"] and
+  .providers["truefoundry-gateway"].settings.apiKey == "{env:TFY_API_KEY}" and
+  all(.agents[].model | strings; startswith("truefoundry-gateway/")) and
+  .agents.review.permissions[0] == {"action":"*","resource":"*","effect":"deny"}
+' "$work_profile" >/dev/null || fail 'work OpenCode profile can reach beyond the gateway'
 jq -e 'has("theme") | not' "$cli_profile" >/dev/null || fail 'managed CLI overlay must not override native Omarchy theme'
-for profile in "$personal_profile" "$work_profile"; do
-  jq -e 'has("theme") | not' "$profile" >/dev/null || fail "profile overrides native theme: $profile"
-done
 pass
 
 # Both hosts deploy managed links while preserving native and integration files.
@@ -288,35 +185,6 @@ for selection in everforest tokyo-night catppuccin unknown; do
 done
 [[ ! -e "$themed/.local/state/dotfiles/theme/current.json" ]] || fail 'OpenCode persisted a second native theme selection'
 expect_success "$themed" "$native" "$DOTFILES" check opencode
-pass
-
-# Exact links from the previous layout migrate without touching unrelated data.
-legacy="$(new_home legacy-apply)"
-mkdir -p "$legacy/.config/opencode/profiles" "$legacy/.local/bin"
-ln -s "$REPO_DIR/packages/common/opencode/.config/opencode/base.jsonc" "$legacy/.config/opencode/base.jsonc"
-ln -s "$REPO_DIR/packages/common/opencode/.config/opencode/dotfiles-tui.jsonc" "$legacy/.config/opencode/dotfiles-tui.jsonc"
-ln -s "$REPO_DIR/packages/common/opencode/.config/opencode/profiles/personal.jsonc" "$legacy/.config/opencode/profiles/personal.jsonc"
-ln -s "$REPO_DIR/packages/common/opencode/.config/opencode/profiles/work.jsonc" "$legacy/.config/opencode/profiles/work.jsonc"
-ln -s "$REPO_DIR/packages/common/opencode/.local/bin/dotfiles-opencode-profile" "$legacy/.local/bin/dotfiles-opencode-profile"
-ln -s "$REPO_DIR/packages/common/opencode/.local/bin/opencode" "$legacy/.local/bin/opencode"
-ln -s base.jsonc "$legacy/.config/opencode/opencode.jsonc"
-printf 'preserve\n' > "$legacy/.config/opencode/unrelated"
-expect_success "$legacy" "$ubuntu" "$DOTFILES" apply opencode
-assert_managed_links "$legacy"
-[[ ! -e "$legacy/.config/opencode/base.jsonc" && ! -L "$legacy/.config/opencode/base.jsonc" &&
-  ! -e "$legacy/.config/opencode/opencode.jsonc" && ! -L "$legacy/.config/opencode/opencode.jsonc" &&
-  ! -e "$legacy/.local/bin/opencode" && ! -L "$legacy/.local/bin/opencode" &&
-  "$(< "$legacy/.config/opencode/unrelated")" == preserve ]] ||
-  fail 'OpenCode apply did not migrate exact legacy links safely'
-legacy_remove="$(new_home legacy-remove)"
-mkdir -p "$legacy_remove/.config/opencode" "$legacy_remove/.local/bin"
-ln -s "$REPO_DIR/packages/common/opencode/.config/opencode/base.jsonc" "$legacy_remove/.config/opencode/base.jsonc"
-ln -s base.jsonc "$legacy_remove/.config/opencode/opencode.jsonc"
-ln -s "$REPO_DIR/packages/common/opencode/.local/bin/opencode" "$legacy_remove/.local/bin/opencode"
-expect_success "$legacy_remove" "$ubuntu" "$DOTFILES" remove opencode
-[[ ! -e "$legacy_remove/.config/opencode/base.jsonc" && ! -L "$legacy_remove/.config/opencode/base.jsonc" &&
-  ! -e "$legacy_remove/.local/bin/opencode" && ! -L "$legacy_remove/.local/bin/opencode" ]] ||
-  fail 'OpenCode removal retained exact legacy links'
 pass
 
 # Named launchers select exact overlays and preserve arguments and status.
@@ -425,42 +293,6 @@ expect_success "$default_home" "$ubuntu" "$DOTFILES" remove
 [[ ! -e "$default_home/.config/dotfiles/opencode/personal.jsonc" &&
   -f "$default_home/.local/bin/opencode" && ! -L "$default_home/.local/bin/opencode" ]] ||
   fail 'default removal retained optional links or removed native executable'
-pass
-
-# Retire only exact trial and retired pstack links, retaining runtime/history and unrelated files.
-trial="$(new_home trial-retirement)"
-seed_native_home "$trial"
-mkdir -p "$trial/.config/dotfiles/opencode/v2-shell" "$trial/.config/dotfiles/opencode/pstack" "$trial/.local/share/opencode-v2/personal" "$trial/.local/share/opencode-v2-runtime"
-for path in .config/dotfiles/opencode/tui.jsonc .config/dotfiles/opencode/v2-cli.json \
-  .config/dotfiles/opencode/v2-personal.jsonc .config/dotfiles/opencode/v2-shell/index.js .local/bin/opencode-v2 \
-  .config/dotfiles/opencode/pstack/adapter.md .config/dotfiles/opencode/pstack/models-personal.md \
-  .config/dotfiles/opencode/pstack/models-work.md; do
-  ln -s "$REPO_DIR/packages/common/opencode/$path" "$trial/$path"
-done
-printf 'history\n' > "$trial/.local/share/opencode-v2/personal/history"
-printf 'runtime\n' > "$trial/.local/share/opencode-v2-runtime/preserve"
-printf 'unrelated\n' > "$trial/.config/dotfiles/opencode/v2-shell/unrelated"
-expect_failure 'legacy managed OpenCode links remain' "$trial" "$ubuntu" "$DOTFILES" check opencode
-expect_success "$trial" "$ubuntu" "$DOTFILES" apply opencode
-for path in .config/dotfiles/opencode/tui.jsonc .config/dotfiles/opencode/v2-cli.json \
-  .config/dotfiles/opencode/v2-personal.jsonc .config/dotfiles/opencode/v2-shell/index.js .local/bin/opencode-v2 \
-  .config/dotfiles/opencode/pstack/adapter.md .config/dotfiles/opencode/pstack/models-personal.md \
-  .config/dotfiles/opencode/pstack/models-work.md .config/dotfiles/opencode/pstack; do
-  [[ ! -e "$trial/$path" && ! -L "$trial/$path" ]] || fail "retained trial or pstack link: $path"
-done
-expect_success "$trial" "$ubuntu" "$DOTFILES" check opencode
-expect_success "$trial" "$ubuntu" "$DOTFILES" remove opencode
-[[ "$(< "$trial/.local/share/opencode-v2/personal/history")" == history &&
-  "$(< "$trial/.local/share/opencode-v2-runtime/preserve")" == runtime &&
-  "$(< "$trial/.config/dotfiles/opencode/v2-shell/unrelated")" == unrelated ]] || fail 'trial retirement deleted application data'
-printf 'foreign\n' > "$trial/.local/bin/opencode-v2"
-expect_success "$trial" "$ubuntu" "$DOTFILES" apply opencode
-[[ "$(< "$trial/.local/bin/opencode-v2")" == foreign ]] || fail 'retirement overwrote unrelated launcher'
-ln -s "$trial/.local/bin/opencode-v2" "$trial/.config/dotfiles/opencode/v2-personal.jsonc"
-expect_success "$trial" "$ubuntu" "$DOTFILES" apply opencode
-[[ -L "$trial/.config/dotfiles/opencode/v2-personal.jsonc" &&
-  "$(readlink "$trial/.config/dotfiles/opencode/v2-personal.jsonc")" == "$trial/.local/bin/opencode-v2" ]] ||
-  fail 'retirement removed an unrelated symlink'
 pass
 
 # Profile server commands are private; inherited server/overlay overrides cleared.

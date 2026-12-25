@@ -10,7 +10,7 @@ dotfiles-theme set tokyo-night
 dotfiles-theme set catppuccin     # dark variant
 ```
 
-`status` is an explicit alias for the no-argument form. Output is human-readable. `list` prints sorted supported slugs, one per line; eligible candidates do not appear until reviewed. The native picker retains its broader catalog.
+`status` is an explicit alias for the no-argument form. Output is human-readable. `list` prints sorted supported slugs, one per line; other themes do not appear until reviewed. The native picker retains its broader catalog.
 
 ## Deployment and Ownership
 
@@ -63,7 +63,7 @@ A plain `sync` does not clear hook failure evidence. Native theme selection is n
 | Herdr | Native terminal colors; reconnect if an existing session retains colors |
 | Bash/Starship | Native shell/prompt settings using terminal ANSI colors |
 
-Unsupported native selections keep the desktop selection and use Tokyo Night in personal Neovim. Changed/unreviewed native Neovim specs also fall back with an editor warning. Palette-only overlays remain native; the personal editor does not synthesize a new colorscheme from arbitrary palette overrides. See [Neovim](neovim.md), [OpenCode](opencode.md), and the [acceptance record](../theming-ubuntu-handoff.md).
+Unsupported native selections keep the desktop selection and use Tokyo Night in personal Neovim. Changed/unreviewed native Neovim specs also fall back with an editor warning. Palette-only overlays remain native; the personal editor does not synthesize a new colorscheme from arbitrary palette overrides. See [Neovim](neovim.md), [OpenCode](opencode.md), and [open acceptance work](../deferred.md#theming-acceptance).
 
 ## Ubuntu Contract
 
@@ -79,7 +79,7 @@ dotfiles-theme check
 
 Generated output lives in `${XDG_STATE_HOME:-~/.local/state}/dotfiles/theme/ubuntu/`. A `sync.lock` serializes writers and read-only observations. Each complete `generation-*` contains OpenCode palette/CLI JSON, Herdr and Starship TOML, an accent, and the applied slug. An atomic `current` symlink publishes the generation after validation. Prior generations are retained for processes using resolved paths. Failed validation leaves the previous selection and generation active; failed selection publication rolls back the generation pointer. An interrupted process can leave selection/output out of sync: `check` detects this and `sync` repairs it.
 
-Tools apply and Ubuntu OpenCode apply synchronize available integration. Tools check detects stale output. A discovered managed OpenCode launcher enables the generated discovery link `${XDG_CONFIG_HOME:-~/.config}/opencode/themes/dotfiles-host.json`; conflicting user files are refused. App settings are derived from repository baselines, never written through Stow links. Herdr's installed 0.9.5 runtime additionally validates generated config in an isolated temporary home.
+Tools apply and Ubuntu OpenCode apply synchronize available integration. Tools check detects stale output. A discovered managed OpenCode launcher enables the generated discovery link `${XDG_CONFIG_HOME:-~/.config}/opencode/themes/dotfiles-host.json`; conflicting user files are refused. App settings are derived from repository baselines, never written through Stow links. Herdr's installed runtime additionally validates generated config in an isolated temporary home.
 
 | Application | Ubuntu behavior |
 | --- | --- |
@@ -98,4 +98,4 @@ Adapters use explicit colors without emitting terminal-palette escape sequences.
 | `1` | Stale/absent output or observation, unsupported native status/set, or recorded hook failure |
 | `2` | Invalid arguments/catalog, unsafe/conflicting output paths, or read/command/adapter failure |
 
-The catalog contract and exact source evidence are documented in [Upstream Sources](../upstream.md#portable-theme-catalog). Selected themes and generated state are host-local and never committed.
+The catalog contract is documented in [Upstream Sources](../upstream.md#portable-theme-catalog). Selected themes and generated state are host-local and never committed.

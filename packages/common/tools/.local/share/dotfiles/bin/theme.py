@@ -32,7 +32,7 @@ def catalog():
     if data["version"] != 1 or set(data["supported"]) != set(REVIEWED):
         raise ValueError("unsupported theme catalog")
     for slug, spec in data["supported"].items():
-        if not SLUG.fullmatch(slug) or slug not in data["eligible"]:
+        if not SLUG.fullmatch(slug):
             raise ValueError("invalid supported theme")
         if spec["colors"] != f"{slug}/colors.toml":
             raise ValueError("invalid palette path")

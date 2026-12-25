@@ -3,7 +3,7 @@ set -Eeuo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/lib/harness.sh"
 
 export HOME="$(new_home nvim-provision)" SELECTED_PROFILE=ubuntu DOTFILES_DIR="$REPO_DIR"
-export NVIM_SELECTOR='aqua:neovim/neovim@0.12.4' SCRIPT_NAME=nvim-provision-test
+export NVIM_SELECTOR='aqua:neovim/neovim@1.2.3' SCRIPT_NAME=nvim-provision-test
 source "$REPO_DIR/lib/nvim-provision.sh"
 log() { :; }
 log_error() { printf '%s\n' "$*" >&2; }

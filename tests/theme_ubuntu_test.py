@@ -40,6 +40,14 @@ class UbuntuThemes(unittest.TestCase):
         path.write_text(text)
         path.chmod(0o755)
 
+    def herdr_runtime(self):
+        """The selected mise install; also deploys the fragment the launcher reads."""
+        name = '.config/mise/conf.d/50-dotfiles-herdr-ubuntu.toml'
+        text = (REPO / 'packages/ubuntu/herdr' / name).read_text()
+        self.install(self.home / name, text)
+        version = tomllib.loads(text)['tools']['aqua:ogulcancelik/herdr']
+        return self.home / f'.local/share/mise/installs/aqua-ogulcancelik-herdr/{version}/herdr'
+
     def test_fallback_reads_and_sync_do_not_persist_selection(self):
         self.run_theme('status', code=1)
         self.run_theme('check', code=1)
@@ -103,7 +111,7 @@ class UbuntuThemes(unittest.TestCase):
         self.assertEqual(self.current.readlink(), previous)
         link.unlink()
         self.install(self.home / '.config/herdr/config.toml', '')
-        self.install(self.home / '.local/share/mise/installs/aqua-ogulcancelik-herdr/0.9.5/herdr',
+        self.install(self.herdr_runtime(),
                      '#!/bin/sh\nexit 7\n')
         self.run_theme('set', 'catppuccin', code=2)
         self.assertEqual(self.current.readlink(), previous)
@@ -143,7 +151,7 @@ class UbuntuThemes(unittest.TestCase):
         self.install(self.home / '.local/share/dotfiles/bin/opencode-launch', '#!/bin/sh\nexit 0\n')
         self.install(self.home / '.local/bin/dotfiles-theme', '#!/bin/sh\nexit 0\n')
         self.install(self.home / '.config/herdr/config.toml', '')
-        self.install(self.home / '.local/share/mise/installs/aqua-ogulcancelik-herdr/0.9.5/herdr',
+        self.install(self.herdr_runtime(),
                      '#!/bin/sh\nprintf "%s\\n" "$HERDR_CONFIG_PATH" "$@"\n')
         self.run_theme('sync')
         link = self.config / 'opencode/themes/dotfiles-host.json'

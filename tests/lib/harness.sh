@@ -5,8 +5,8 @@
 #   source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/lib/harness.sh"
 #
 # Provides TEST_DIR, REPO_DIR, DOTFILES, a self-cleaning TEST_ROOT, assertion and
-# capture helpers, host/home fixtures, network sentinels, repo-copy fixtures, and
-# JSON Schema validation. A test file may redefine any function after sourcing;
+# capture helpers, host/home fixtures, network sentinels, and repo-copy
+# fixtures. A test file may redefine any function after sourcing;
 # the later definition wins. Define test_extra_cleanup() for domain-specific
 # teardown; it runs before TEST_ROOT is removed.
 
@@ -18,6 +18,9 @@ readonly REPO_DIR="$(cd -- "$TEST_DIR/.." && pwd -P)"
 readonly DOTFILES="$REPO_DIR/dotfiles.sh"
 
 TEST_ROOT="$(mktemp -d)"
+# Suites must never see the developer's live user services.
+export DBUS_SESSION_BUS_ADDRESS="unix:path=$TEST_ROOT/no-bus" XDG_RUNTIME_DIR="$TEST_ROOT/runtime"
+mkdir -m 700 "$XDG_RUNTIME_DIR"
 TEST_COUNT=0
 TEST_OUTPUT=""
 TEST_RC=0
@@ -254,6 +257,11 @@ SCRIPT
   chmod 0755 "$path"
 }
 
+# Print the version a package's mise fragment pins, so suites never repeat it.
+repo_pin() {
+  (source "$REPO_DIR/lib/common.sh"; mise_pin "$1" "$2")
+}
+
 # Repo-copy fixtures give a test its own checkout whose manifests it may edit.
 copy_repo_fixture() {
   local name="$1"
@@ -263,45 +271,16 @@ copy_repo_fixture() {
   printf '%s' "$fixture"
 }
 
+# Keep a few representative skills in a checkout fixture: behavior does not
+# depend on how many files the agents package holds, but runtime does.
+trim_agent_skills() {
+  find "$1/packages/common/agents/.agents/skills" -mindepth 1 -maxdepth 1 -type d \
+    ! -name grilling ! -name handoff ! -name mockup -exec rm -r -- {} +
+}
+
 set_area_status() {
   local fixture="$1" area="$2" status="$3"
   sed -i "s/^area|$area|[a-z]*$/area|$area|$status/" "$fixture/manifests/areas.tsv"
   grep -qxF "area|$area|$status" "$fixture/manifests/areas.tsv" || \
     fail "could not mark area $area $status in $fixture"
-}
-
-# JSON Schema validation via python3 + jsonschema (Draft 2020-12). Skips with a
-# warning when the validator is unavailable so the suite stays dependency-light.
-schema_validator_available() {
-  if [[ -z "${SCHEMA_VALIDATOR:-}" ]]; then
-    SCHEMA_VALIDATOR=false
-    if python3 -c 'import jsonschema' >/dev/null 2>&1; then
-      SCHEMA_VALIDATOR=true
-    fi
-  fi
-  [[ "$SCHEMA_VALIDATOR" == true ]]
-}
-
-validate_json_schema() {
-  local schema="$1" instance="$2"
-  if ! schema_validator_available; then
-    printf 'WARN: python3-jsonschema unavailable; skipped schema validation of %s\n' "$instance" >&2
-    return 0
-  fi
-  python3 - "$schema" "$instance" <<'PYTHON' || fail "schema validation failed: $instance against $schema"
-import json, sys
-import jsonschema
-
-with open(sys.argv[1]) as handle:
-    schema = json.load(handle)
-with open(sys.argv[2]) as handle:
-    instance = json.load(handle)
-validator = jsonschema.Draft202012Validator(schema)
-validator.check_schema(schema)
-errors = list(validator.iter_errors(instance))
-for error in errors[:10]:
-    path = '/'.join(str(part) for part in error.absolute_path) or '<root>'
-    print(f'{path}: {error.message}', file=sys.stderr)
-sys.exit(1 if errors else 0)
-PYTHON
 }

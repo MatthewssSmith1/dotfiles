@@ -4,58 +4,15 @@
 
 These improvements are intentionally outside the initial Omarchy alignment. This document is not a schedule or promise of implementation order.
 
-## Portable Coordinated Themes
+## Theming Acceptance
 
-### Intent
+Theme synchronization is implemented on both hosts ([theming](tools/theming.md)). Still unverified by eye, for all three supported themes:
 
-Extend Omarchy's coordinated visual language to portable development tools so the same named theme produces a recognizably consistent terminal experience on Omarchy and Ubuntu systems.
+- On Omarchy, use the native picker and the common command in a normal desktop session. Check desktop, terminal, both OpenCode profiles, Herdr, Bash/Starship, and editor appearance, and note which running sessions need a restart. In-session OpenCode retinting has not been demonstrated.
+- Over SSH, check OpenCode and Herdr with different local and remote selections, including how an existing Herdr server picks up a change.
+- Native Everforest renders with background `medium` because the stock spec puts `background = "soft"` in LazyVim options; personal Neovim passes `soft` to the plugin. Decide whether to match them.
 
-The selected Omarchy baseline does not dynamically apply every selected palette to Starship. Coordinating those tools is a personal extension, not a claim about current upstream behavior.
-
-### Targets
-
-- Neovim
-- Starship
-- fzf
-- Lazygit
-
-### Potential Source Model
-
-The following is a design sketch, not an accepted implementation:
-
-```text
-Pinned Omarchy theme definitions
-+ portable application adapters
-+ personal theme overlays or definitions
-+ generated application configuration
-```
-
-Such a system could support synchronized upstream themes, personal themes using the same contract, and personal overlays on an upstream theme. Upstream definitions should remain distinct from generated output and personal changes, and catalog updates should be explicit and reviewable rather than a live runtime dependency.
-
-Generated application configuration would not be edited directly.
-
-### Native Omarchy Behavior
-
-Native Omarchy theme selection remains authoritative. If implemented, portable integration could react to Omarchy's theme-change hook and update additional terminal tools, but would not replace `omarchy-theme-set` or interfere with desktop, terminal, background, or application integrations.
-
-### Generic Behavior
-
-A future portable selector could choose from the synchronized catalog and invoke the same application adapters without requiring Omarchy. A potential portable design would avoid dependencies on Hyprland, Waybar, Wayland clipboard tools, wallpapers, desktop restart commands, Omarchy's package manager, or Omarchy system services.
-
-### Potential Application Adapters
-
-Possible adapter responsibilities are:
-
-- Neovim selects the corresponding LazyVim colorscheme specification.
-- Starship derives colors without changing prompt structure or symbols.
-- fzf derives foreground, background, selection, border, and highlight colors.
-- Lazygit derives its UI palette without changing Git behavior or keybindings.
-
-A future implementation could update running applications where reload behavior is predictable and safe. Failure isolation and reload policy remain design questions.
-
-### Desired Outcome
-
-Selecting the same theme on an Omarchy desktop and an Ubuntu VPS should yield a consistent Neovim, Starship, fzf, and Lazygit experience while Omarchy continues to control its own system theme integrations.
+Additional themes, Lazygit, and Claude Code remain later scope.
 
 ## Fuller Windows Terminal Integration
 

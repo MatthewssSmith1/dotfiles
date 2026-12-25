@@ -31,23 +31,30 @@ if [[ "$simulate" == false && "$action" == stow && "${FAKE_STOW_FAIL_PACKAGE:-}"
   exit 9
 fi
 
-root="$dir/$package"
+root="$(cd -- "$dir/$package" && pwd -P)"
+base="$(realpath -m -s -- "$target")"
+declare -A links=()
+while IFS=$'\t' read -r relative lexical; do links["$relative"]="$lexical"; done < <(
+  find -P "$target" -type l -printf '%P\t%l\n')
 shopt -s dotglob nullglob globstar
 for source in "$root"/**/*; do
   relative="${source#"$root"/}"
   [[ "$relative" != .stow-local-ignore && "$relative" != .empty-package ]] || continue
   [[ -f "$source" && ! -L "$source" ]] || continue
   destination="$target/$relative"
-  lexical="$(realpath -m -s --relative-to="$(dirname -- "$destination")" -- "$source")"
+  # Relative link text from the destination's directory to the source.
+  from="$base/$relative"; from="${from%/*}/"; up=""
+  while [[ "$source" != "$from"* ]]; do from="${from%/}"; from="${from%/*}/"; up+='../'; done
+  lexical="$up${source#"$from"}"
   if [[ "$action" == stow ]]; then
     if [[ -e "$destination" || -L "$destination" ]]; then
-      [[ -L "$destination" && "$(readlink -- "$destination")" == "$lexical" ]] || exit 8
+      [[ "${links[$relative]:-}" == "$lexical" ]] || exit 8
     elif [[ "$simulate" == false ]]; then
-      mkdir -p -- "$(dirname -- "$destination")"
+      [[ -d "${destination%/*}" ]] || mkdir -p -- "${destination%/*}"
       ln -s -- "$lexical" "$destination"
     fi
   elif [[ -e "$destination" || -L "$destination" ]]; then
-    [[ -L "$destination" && "$(readlink -- "$destination")" == "$lexical" ]] || exit 8
+    [[ "${links[$relative]:-}" == "$lexical" ]] || exit 8
     [[ "$simulate" == true ]] || rm -- "$destination"
   fi
 done

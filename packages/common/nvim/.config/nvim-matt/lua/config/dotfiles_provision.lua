@@ -179,19 +179,23 @@ local function parsers()
       missing[#missing + 1] = lang
     end
   end
-  if #missing == 0 then
-    return
+  local function finish(phase, task)
+    local done, success, failure = false, false, nil
+    task:await(function(err, result)
+      success, failure, done = result == true and not err, err, true
+    end)
+    await("treesitter " .. phase, function()
+      return done
+    end)
+    if not success then
+      error("treesitter " .. phase .. " failed: " .. tostring(failure))
+    end
   end
-  local done, success, failure = false, false, nil
-  TS.install(missing):await(function(err, result)
-    success, failure, done = result == true and not err, err, true
-  end)
-  await("treesitter parsers", function()
-    return done
-  end)
-  if not success then
-    error("failed to install one or more parsers: " .. table.concat(missing, ", ") .. ": " .. tostring(failure))
+  if #missing > 0 then
+    finish("install of " .. table.concat(missing, ", "), TS.install(missing))
   end
+  -- A restored plugin revision brings new queries, which older parsers reject.
+  finish("update", TS.update())
 end
 
 local function receipt(required_mason)

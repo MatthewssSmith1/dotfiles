@@ -108,9 +108,33 @@ tracked_temp_path_index() {
   return 1
 }
 
+# Print the version a repository mise fragment selects. The fragments are the
+# only place a managed tool version is written; everything else reads them.
+mise_pin() {
+  local fragment="$1" tool="$2" line root
+  root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
+  while IFS= read -r line; do
+    [[ "$line" =~ ^\"([^\"]+)\"\ =\ \"([0-9][0-9A-Za-z.+-]*)\"$ && "${BASH_REMATCH[1]}" == "$tool" ]] || continue
+    printf '%s' "${BASH_REMATCH[2]}"
+    return 0
+  done < "$root/packages/$fragment"
+  die "no exact version for $tool in packages/$fragment"
+}
+
+# Git records only the executable bit; group and other bits follow the umask of
+# whoever cloned, so they carry no meaning for repository payloads.
+payload_mode_ok() {
+  local path="$1" kind="$2"
+  case "$kind" in
+    executable) [[ -x "$path" ]] ;;
+    data) [[ ! -x "$path" ]] ;;
+    *) die "invalid payload mode kind: $kind" ;;
+  esac
+}
+
 # Canonical EUID-ownership test for paths dotfiles is about to trust.
 path_owned_by_euid() {
-  [[ "$(stat -c %u -- "$1")" == "$EUID" ]]
+  [[ "$(find -P "$1" -maxdepth 0 -printf %U)" == "$EUID" ]]
 }
 
 track_temp_path() {
@@ -171,8 +195,8 @@ capture_path_object_identity() {
   else
     type="other:$(stat -c %F -- "$path")" || return 1
   fi
-  value="$type|$(stat -c '%d|%i|%u' -- "$path")" || return 1
-  PATH_OBJECT_IDENTITY="$(sha256_string "$value")"
+  value="$(find -P "$path" -maxdepth 0 -printf '%D|%i|%U')" && [[ -n "$value" ]] || return 1
+  PATH_OBJECT_IDENTITY="$type|$value"
 }
 
 trap cleanup EXIT
@@ -218,7 +242,7 @@ safe_relative_path() {
 
 home_parent_chain_safe() {
   local path="$1"
-  local relative parent current component resolved
+  local relative parent current component
   local components=()
 
   [[ "$path" == "$HOME" || "$path" == "$HOME/"* ]] || return 1
@@ -237,8 +261,8 @@ home_parent_chain_safe() {
       [[ ! -e "$current" || -d "$current" ]] || return 1
     done
   fi
-  resolved="$(realpath -m -- "$(dirname -- "$path")")" || return 1
-  [[ "$resolved" == "$TARGET_ROOT" || "$resolved" == "$TARGET_ROOT/"* ]]
+  # No component below HOME is a symlink, so only HOME itself could escape.
+  [[ "$HOME" -ef "$TARGET_ROOT" ]]
 }
 
 validate_home_parent_chain() {
@@ -254,6 +278,16 @@ validate_home_directory() {
   fi
 }
 
+# Print the relative path from one normalized absolute directory to a
+# normalized absolute path, without touching the filesystem.
+relative_path_from() {
+  local from="${1%/}/" to="$2" up=""
+  while [[ "$to" != "$from"* ]]; do
+    from="${from%/}"; from="${from%/*}/"; up+='../'
+  done
+  RELATIVE_PATH="$up${to#"$from"}"
+}
+
 resolve_link() {
   local path="$1"
   local value
@@ -265,34 +299,23 @@ resolve_link() {
   fi
 }
 
-known_link() {
-  local path="$1"
-  local expected="$2"
-  local value
-  local lexical
-  local resolved
-
-  [[ -L "$path" ]] || return 1
-  value="$(readlink -- "$path")"
-  if [[ "$value" == /* ]]; then
-    lexical="$(realpath -m -s -- "$value")"
-  else
-    lexical="$(realpath -m -s -- "$(dirname -- "$path")/$value")"
-  fi
-  resolved="$(resolve_link "$path")"
-  [[ "$lexical" == "$expected" && "$resolved" == "$expected" ]]
-}
-
 sha256_file() {
-  sha256sum -- "$1" | while read -r hash _; do printf '%s' "$hash"; done
+  local hash
+  hash="$(sha256sum < "$1")" || return 1
+  printf '%s' "${hash%% *}"
 }
 
 sha256_string() {
-  printf '%s' "$1" | sha256sum | while read -r hash _; do printf '%s' "$hash"; done
+  local hash
+  hash="$(printf '%s' "$1" | sha256sum)" || return 1
+  printf '%s' "${hash%% *}"
 }
 
 file_contains_nul() {
-  ! cmp -s -- "$1" <(LC_ALL=C tr -d '\000' < "$1")
+  local status=0
+  # Anything but a clean "no match" counts as unsafe, including read errors.
+  LC_ALL=C grep -qaP -e '\x00' -- "$1" || status=$?
+  ((status != 1))
 }
 
 csv_contains() {
