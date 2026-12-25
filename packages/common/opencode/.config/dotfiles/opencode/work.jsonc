@@ -40,49 +40,54 @@
         "apiKey": "{env:TFY_API_KEY}"
       },
       "models": {
-        "claude-group/claude-fable-5-2": {
-          "name": "Claude Fable 5.2",
-          "limit": {"context": 1000000, "output": 128000},
-          "compatibility": {"cacheFormat": "anthropic"},
-          "settings": {"reasoningEffort": "medium"},
-          "variants": [
-            {"id": "none", "settings": {"reasoningEffort": "none"}},
-            {"id": "low", "settings": {"reasoningEffort": "low"}},
-            {"id": "medium", "settings": {"reasoningEffort": "medium"}},
-            {"id": "high", "settings": {"reasoningEffort": "high"}}
-          ]
-        },
         "claude-group/claude-haiku-5-5": {
           "name": "Claude Haiku 5.5",
           "limit": {"context": 1000000, "output": 128000},
           "compatibility": {"cacheFormat": "anthropic"},
           "settings": {"reasoningEffort": "medium"},
           "variants": [
-            {"id": "none", "settings": {"reasoningEffort": "none"}},
             {"id": "low", "settings": {"reasoningEffort": "low"}},
             {"id": "medium", "settings": {"reasoningEffort": "medium"}},
             {"id": "high", "settings": {"reasoningEffort": "high"}}
           ]
         },
-        "claude-group/claude-opus-5-5": {
-          "name": "Claude Opus 5.5",
+        "claude-group/claude-opus-5-6": {
+          "name": "Claude Opus 5.6",
           "limit": {"context": 1000000, "output": 128000},
           "compatibility": {"cacheFormat": "anthropic"},
           "settings": {"reasoningEffort": "medium"},
           "variants": [
-            {"id": "none", "settings": {"reasoningEffort": "none"}},
             {"id": "low", "settings": {"reasoningEffort": "low"}},
             {"id": "medium", "settings": {"reasoningEffort": "medium"}},
             {"id": "high", "settings": {"reasoningEffort": "high"}}
           ]
         },
-        "claude-group/claude-sonnet-5-5": {
-          "name": "Claude Sonnet 5.5",
+        "claude-group/claude-sonnet-5-6": {
+          "name": "Claude Sonnet 5.6",
           "limit": {"context": 1000000, "output": 128000},
           "compatibility": {"cacheFormat": "anthropic"},
           "settings": {"reasoningEffort": "medium"},
           "variants": [
-            {"id": "none", "settings": {"reasoningEffort": "none"}},
+            {"id": "low", "settings": {"reasoningEffort": "low"}},
+            {"id": "medium", "settings": {"reasoningEffort": "medium"}},
+            {"id": "high", "settings": {"reasoningEffort": "high"}}
+          ]
+        },
+        "gemini-group/gemini-4-carbon": {
+          "name": "Gemini 4 Carbon",
+          "limit": {"context": 1048576, "output": 32768},
+          "settings": {"reasoningEffort": "medium"},
+          "variants": [
+            {"id": "low", "settings": {"reasoningEffort": "low"}},
+            {"id": "medium", "settings": {"reasoningEffort": "medium"}},
+            {"id": "high", "settings": {"reasoningEffort": "high"}}
+          ]
+        },
+        "gemini-group/gemini-4-hydrogen": {
+          "name": "Gemini 4 Hydrogen",
+          "limit": {"context": 1048576, "output": 65536},
+          "settings": {"reasoningEffort": "medium"},
+          "variants": [
             {"id": "low", "settings": {"reasoningEffort": "low"}},
             {"id": "medium", "settings": {"reasoningEffort": "medium"}},
             {"id": "high", "settings": {"reasoningEffort": "high"}}
@@ -93,7 +98,6 @@
           "limit": {"context": 1048576, "output": 65536},
           "settings": {"reasoningEffort": "medium"},
           "variants": [
-            {"id": "none", "settings": {"reasoningEffort": "none"}},
             {"id": "low", "settings": {"reasoningEffort": "low"}},
             {"id": "medium", "settings": {"reasoningEffort": "medium"}},
             {"id": "high", "settings": {"reasoningEffort": "high"}}
@@ -104,7 +108,6 @@
           "limit": {"context": 1050000, "input": 922000, "output": 128000},
           "settings": {"reasoningEffort": "medium"},
           "variants": [
-            {"id": "none", "settings": {"reasoningEffort": "none"}},
             {"id": "low", "settings": {"reasoningEffort": "low"}},
             {"id": "medium", "settings": {"reasoningEffort": "medium"}},
             {"id": "high", "settings": {"reasoningEffort": "high"}}
@@ -115,7 +118,6 @@
           "limit": {"context": 1050000, "input": 922000, "output": 128000},
           "settings": {"reasoningEffort": "medium"},
           "variants": [
-            {"id": "none", "settings": {"reasoningEffort": "none"}},
             {"id": "low", "settings": {"reasoningEffort": "low"}},
             {"id": "medium", "settings": {"reasoningEffort": "medium"}},
             {"id": "high", "settings": {"reasoningEffort": "high"}}
@@ -127,14 +129,14 @@
   "agents": {
     "build": {"color": "#7aa2f7"},
     "plan": {"color": "#ff9e64"},
-    "explore": {"model": "truefoundry-gateway/claude-group/claude-sonnet-5-5#medium"},
-    "general": {"model": "truefoundry-gateway/claude-group/claude-opus-5-5#medium"},
-    "compaction": {"model": "truefoundry-gateway/claude-group/claude-sonnet-5-5#medium"},
-    "title": {"model": "truefoundry-gateway/claude-group/claude-haiku-5-5#low"},
+    "explore": {"model": "truefoundry-gateway/gemini-group/gemini-4-hydrogen#medium"},
+    "general": {"model": "truefoundry-gateway/openai-group/gpt-6.3-astra#medium"},
+    "compaction": {"model": "truefoundry-gateway/gemini-group/gemini-4-neon#medium"},
+    "title": {"model": "truefoundry-gateway/gemini-group/gemini-4-hydrogen#low"},
     "posthog": {
       "description": "PostHog specialist. Use proactively for any task that touches PostHog.",
       "mode": "subagent",
-      "model": "truefoundry-gateway/claude-group/claude-sonnet-5-5#medium",
+      "model": "truefoundry-gateway/gemini-group/gemini-4-hydrogen#medium",
       "permissions": [
         {"action": "posthog_*", "resource": "*", "effect": "allow"},
         {"action": "edit", "resource": "*", "effect": "deny"},
@@ -145,7 +147,7 @@
     "review": {
       "description": "Code reviewer. Use for reviewing changes, diffs, or plans; read-only.",
       "mode": "subagent",
-      "model": "truefoundry-gateway/openai-group/gpt-6.2-sol#high",
+      "model": "truefoundry-gateway/claude-group/claude-opus-5-6#high",
       "permissions": [
         {"action": "*", "resource": "*", "effect": "deny"},
         {"action": "read", "resource": "*", "effect": "allow"},

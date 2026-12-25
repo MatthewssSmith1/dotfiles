@@ -160,13 +160,14 @@ Codex has its own catalog; keep personal Codex delegation on 6.2 pending confirm
 **Work routes every model through TrueFoundry.** It declares the reviewed gateway
 catalog via `aisdk:@ai-sdk/openai-compatible`, reads `TFY_API_KEY`, and native
 provider policies deny every other provider, including ChatGPT OAuth. Catalog:
-Claude Fable 5.2 and Haiku, Opus, and Sonnet 5.5 (`claude-group/`), Gemini 4 Neon
+Claude Opus and Sonnet 5.6 and Haiku 5.5 (`claude-group/`), Gemini 4 Carbon, Hydrogen and Neon
 (`gemini-group/`), and GPT-6.3 Astra and GPT-6.2 Sol (`openai-group/`). All default to
-medium effort with none/low/medium/high variants.
+medium effort with low/medium/high variants.
 
 Gateway models are not in OpenCode's catalog, so they would fall back to 200k context and
 32k output; each declares an explicit `limit` with the vendor maxima from models.dev:
-Claude 1,000,000/128,000, GPT 1,050,000 (922,000 input)/128,000, Neon 1,048,576/65,536.
+Claude 1,000,000/128,000, GPT 1,050,000 (922,000 input)/128,000, Hydrogen and Neon
+1,048,576/65,536, Carbon 1,048,576/32,768.
 Lower `limit.context` if the gateway rejects long requests. Claude models set
 `compatibility.cacheFormat: "anthropic"` because the OpenAI-compatible adapter otherwise
 sends no prompt-cache markers.
@@ -174,9 +175,9 @@ sends no prompt-cache markers.
 Work subagents are split by capability, not model. Each agent's model is only a default:
 the parent may pass `model` on a `subagent` call to run any catalog model. Defaults:
 
-- `general`: Claude Opus 5.5, medium; `explore`, `compaction`, `posthog`: Claude Sonnet 5.5, medium.
-- `title`: Claude Haiku 5.5, low.
-- `review` (work only): GPT-6.2 Sol, high. A deny-by-default allow-list grants read, grep,
+- `general`: GPT-6.3 Astra, medium; `compaction`: Gemini 4 Neon, medium.
+- `explore` and `posthog`: Gemini 4 Hydrogen, medium; `title`: Gemini 4 Hydrogen, low.
+- `review` (work only): Claude Opus 5.6, high. A deny-by-default allow-list grants read, grep,
   glob, skill, and only `git diff`/`log`/`show`/`status` in the shell; no edits, web, or
   nested subagents. Its prompt returns a verdict, severity-ordered findings, and unverified areas.
 
@@ -194,8 +195,9 @@ Both profiles define the `/pstack` slash command and enable `"experimental": { "
 for `todowrite`. Subagents run on OpenCode's native `general`/`explore`/`review` agents
 using `~/.config/dotfiles/agents/models.md` on demand (no always-loaded pstack instructions
 or custom `poteto-agent`/`comment-sicko` agent overrides); see [Agents](agents.md#pstack-and-delegate).
-On work, multi-model panels (`arena`, `interrogate`) dispatch Claude Opus 5.5, GPT-6.2 Sol,
-and Gemini 4 Neon directly as OpenCode subagents over TrueFoundry without `delegate`.
+On work, multi-model panels (`arena`, `interrogate`) dispatch GPT-6.3 Astra and Gemini 4 Neon
+directly over TrueFoundry. The read-only `arena` judge prefers Opus 5.6, then Astra or Neon,
+skipping the parent model's vendor.
 On personal, panels run single-vendor on ChatGPT OAuth Astra 6.3 and Sol 6.2.
 
 Beyond the PostHog boundary below, V2's own permission defaults apply; the Codex
