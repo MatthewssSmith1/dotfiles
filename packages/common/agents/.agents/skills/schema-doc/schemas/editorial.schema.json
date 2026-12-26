@@ -14,6 +14,23 @@
     },
     "title": { "type": "string", "minLength": 1 },
     "subtitle": { "type": "string" },
+    "extraPages": {
+      "type": "array",
+      "description": "Optional extra navigation links rendered in the sidebar alongside Schema and Lifecycles.",
+      "items": {
+        "type": "object",
+        "required": ["title", "href"],
+        "additionalProperties": false,
+        "properties": {
+          "title": { "type": "string", "minLength": 1 },
+          "href": { "type": "string", "minLength": 1 },
+          "iconSvg": {
+            "type": "string",
+            "description": "Optional inline SVG markup (or path relative to editorial.json) for the nav icon."
+          }
+        }
+      }
+    },
     "logoSvg": {
       "type": "string",
       "description": "Optional relative path (from editorial.json directory) to a small inline SVG mark."

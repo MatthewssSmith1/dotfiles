@@ -18,15 +18,22 @@ const md = (text) =>
 const num = (i) => String(i + 1).padStart(2, "0")
 const shortName = (id) => (id.includes(".") ? id.slice(id.indexOf(".") + 1) : id)
 
-const ICON_SIDEBAR = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M6 2.5v11"/></svg>`
-const ICON_SCHEMA = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M2 6.5h12M6.5 6.5v7"/></svg>`
-const ICON_LIFECYCLES = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="3.5" cy="8" r="1.75"/><circle cx="12.5" cy="4" r="1.75"/><circle cx="12.5" cy="12" r="1.75"/><path d="M5.25 7.3 10.8 4.7M5.25 8.7l5.55 2.6"/></svg>`
-const ICON_BRAND = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><path d="M9 11.25h4.5M11.25 9v4.5"/></svg>`
-const ICON_SEARCH = `<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="7" cy="7" r="4.75" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`
-const ICON_COMMENT = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2.5 3.5h11a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H6.5L3 14v-2.5h-.5a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1z"/></svg>`
-const ICON_COPY = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V4A1.5 1.5 0 0 0 9 2.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/></svg>`
-const ICON_THEME = `<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></svg>`
-const ICON_PLUS = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9" stroke-linecap="round"/></svg>`
+function icon(size, shapes, name) {
+	return `<svg${name ? ` class="${name}"` : ""} width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${shapes}</svg>`
+}
+
+const ICON_SIDEBAR = icon(16, `<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/>`)
+const ICON_SCHEMA = icon(16, `<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5M3 12a9 3 0 0 0 18 0"/>`)
+const ICON_LIFECYCLES = icon(16, `<path d="M6 3v12M18 9a9 9 0 0 1-9 9"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/>`)
+const ICON_PAGE_DEFAULT = icon(16, `<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7ZM14 2v4a2 2 0 0 0 2 2h4M8 9h2M8 13h8M8 17h8"/>`)
+const ICON_BRAND = icon(16, `<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>`)
+const ICON_SEARCH = icon(14, `<circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>`)
+const MESSAGE_SQUARE = `<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>`
+const ICON_COMMENT = icon(15, MESSAGE_SQUARE)
+const ICON_COMMENT_ADD = icon(14, `${MESSAGE_SQUARE}<path d="M9 10h6M12 7v6"/>`)
+const ICON_COPY = icon(15, `<rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2"/>`)
+const ICON_SUN = icon(15, `<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>`, "icon-sun")
+const ICON_MOON = icon(15, `<path d="M12 3a9 9 0 1 0 9 9 9 9 0 0 1-9-9"/>`, "icon-moon")
 
 function readInlineSvg(baseDir, relPath) {
 	const full = resolve(baseDir, relPath)
@@ -99,7 +106,7 @@ function facetHueMap(schema) {
 }
 
 function commentBtn(targetId, label) {
-	return `<button type="button" class="cmt-btn" data-comment-trigger="${esc(targetId)}" aria-label="Comment on ${esc(label)}" title="Add or edit comment">${ICON_PLUS}</button>`
+	return `<button type="button" class="cmt-btn" data-comment-trigger="${esc(targetId)}" aria-label="Comment on ${esc(label)}" title="Add or edit comment">${ICON_COMMENT_ADD}</button>`
 }
 
 function renderChapterDiagram(chapter, tableMap, notes, diffTableMap, tableSourcesMap, hasChanges, hasFacets, facetHues) {
@@ -532,7 +539,6 @@ ${note?.changeNote ? `<p class="change-note">${md(note.changeNote)}</p>` : ""}
 ${propCalloutsHtml}
 ${inbound.length ? `<details class="backrefs"><summary>Referenced by (${inbound.length})</summary><div class="chips">${inbound.map((id) => `<a class="chip" href="#${esc(id)}">${esc(id)}</a>`).join("")}</div></details>` : ""}
 </header>
-<div class="cmt-slot"></div>
 <div class="fields-wrap"><table class="fields">
 <thead><tr><th>Field</th><th>Type &amp; bounds</th><th>Meaning &amp; relation</th></tr></thead>
 <tbody>
@@ -575,10 +581,11 @@ function renderSidebar(ctx, activePage, middleHtml) {
 	const brandLogo = editorial._logoSvgInline
 		? `<span class="brand-logo" aria-hidden="true">${editorial._logoSvgInline}</span>`
 		: `<span class="brand-mark" aria-hidden="true">${ICON_BRAND}</span>`
-	const pageNav = hasLifecycles
+	const pageNav = hasLifecycles || editorial.extraPages.length
 		? `<nav class="side-pages" aria-label="Pages">
 <a href="./index.html"${activePage === "schema" ? ' aria-current="page"' : ""}>${ICON_SCHEMA}<span>Schema</span></a>
-<a href="./lifecycles.html"${activePage === "lifecycles" ? ' aria-current="page"' : ""}>${ICON_LIFECYCLES}<span>Lifecycles</span></a>
+${hasLifecycles ? `<a href="./lifecycles.html"${activePage === "lifecycles" ? ' aria-current="page"' : ""}>${ICON_LIFECYCLES}<span>Lifecycles</span></a>` : ""}
+${editorial.extraPages.map((p) => `<a href="${esc(p.href)}">${p.iconSvg}<span>${esc(p.title)}</span></a>`).join("\n")}
 </nav>`
 		: ""
 
@@ -632,18 +639,11 @@ ${pageNav}
 ${controls}
 ${middleHtml}
 <div class="side-foot">
-<button type="button" class="foot-btn" id="comments-btn" aria-expanded="false" aria-controls="comments-pop">${ICON_COMMENT}<span>Comments</span><span class="cmt-count" id="comments-count">0</span></button>
+<button type="button" class="foot-btn" id="comments-btn" aria-expanded="false" aria-controls="comments-drawer">${ICON_COMMENT}<span>Comments</span><span class="cmt-count" id="comments-count">0</span></button>
 <button type="button" class="foot-btn" id="copy-comments" title="Copy review comments as Markdown">${ICON_COPY}<span class="copy-label">Copy</span></button>
-<button type="button" class="foot-btn icon-only" id="theme" aria-label="Toggle light or dark theme" title="Toggle theme">${ICON_THEME}</button>
+<button type="button" class="foot-btn icon-only" id="theme" aria-label="Toggle light or dark theme" title="Toggle theme">${ICON_SUN}${ICON_MOON}</button>
 </div>
 </aside>`
-}
-
-function renderCommentsPopover() {
-	return `<div class="comments-pop" id="comments-pop" role="dialog" aria-label="Review comments" hidden>
-<div class="comments-pop-head"><h4>Review comments</h4><button type="button" data-act="add-general">+ General</button><button type="button" data-act="clear-all" hidden>Clear</button></div>
-<div class="comments-pop-list"></div>
-</div>`
 }
 
 function renderDiffSummary(diff, multiSource = false) {
@@ -722,7 +722,6 @@ ${tableJumps ? `<div class="diff-jumps prop-tables">${tableJumps}</div>` : ""}
 </details>
 <span class="prop-actions">${commentBtn(propTarget, `${it.id}: ${it.title}`)}</span>
 </div>
-<div class="cmt-slot"></div>
 </div>`
 		})
 		.join("\n")
@@ -915,6 +914,12 @@ export function renderSite({ schema, editorial, diff = null, proposals = null, l
 	const facetLabels = new Map((schema.facets ?? []).map((f) => [f.id, f.label]))
 	const edWithSvg = {
 		...editorial,
+		extraPages: (editorial.extraPages ?? []).map((page) => {
+			const svg = page.iconSvg?.trim()
+			if (svg?.startsWith("<svg")) return { ...page, iconSvg: svg }
+			const relative = svg && !/^(?:[a-z][\w+.-]*:|[/\\<])/i.test(svg)
+			return { ...page, iconSvg: relative ? readInlineSvg(editorialDir, svg) : ICON_PAGE_DEFAULT }
+		}),
 		_logoSvgInline: editorial.logoSvg ? readInlineSvg(editorialDir, editorial.logoSvg) : null
 	}
 
@@ -978,7 +983,6 @@ export function renderSite({ schema, editorial, diff = null, proposals = null, l
 <p class="ch-intro">${md(ch.intro)}</p>
 <p class="counts">${facetCounts}<span class="count total">${ids.length} table${ids.length === 1 ? "" : "s"}</span></p>
 </header>
-<div class="cmt-slot"></div>
 ${ch.callout ? `<aside class="callout"><h3>${esc(ch.callout.title)}</h3><ul>${ch.callout.lines.map((l) => `<li>${md(l)}</li>`).join("")}</ul></aside>` : ""}
 ${customDiagram ? `<figure class="diagram-wrap">${customDiagram}</figure>` : ""}
 ${autoDiagram ? `<figure class="diagram-wrap">${autoDiagram}<figcaption><span class="lg"><i class="lg-line"></i>foreign key</span><span class="lg"><i class="lg-line dashed"></i>logical link</span><span class="lg"><i class="lg-bracket"></i>nested sidecar</span></figcaption></figure>` : ""}
@@ -1087,7 +1091,6 @@ ${chaptersHtml.join("\n")}
 </main>
 </div>
 <div class="popover" id="enum-pop" role="dialog" aria-modal="false" hidden></div>
-${renderCommentsPopover()}
 <script type="application/json" id="enum-data">${JSON.stringify(enumPayload).replace(/</g, "\\u003c")}</script>
 <script type="application/json" id="enum-diff-data">${JSON.stringify(enumDiffPayload).replace(/</g, "\\u003c")}</script>`
 
@@ -1124,7 +1127,6 @@ ${flow.steps
 		return `<li class="step" id="${esc(stepId)}" data-comment-target="${esc(stepId)}" data-comment-kind="step" data-comment-label="${esc(flow.title)} · Step ${si + 1}: ${esc(s.title)}"><div class="step-num">${si + 1}</div><div class="step-body">
 <div class="step-head"><h3>${esc(s.title)}${s.via ? ` <span class="via">${md(s.via)}</span>` : ""}</h3>${commentBtn(stepId, `${flow.title} step ${si + 1}`)}</div>
 <p>${linkTablesInText(md(s.detail), tableMap)}</p>
-<div class="cmt-slot"></div>
 ${(s.writes?.length || s.reads?.length) ? `<div class="trace">${s.writes?.length ? `<span class="trace-k">writes</span>${s.writes.map((id) => pill(id, "writes")).join("")}` : ""}${s.reads?.length ? `<span class="trace-k">reads</span>${s.reads.map((id) => pill(id, "reads")).join("")}` : ""}</div>` : ""}
 </div></li>`
 	})
@@ -1148,8 +1150,7 @@ ${renderSidebar(ctx, "lifecycles", lcToc)}
 ${flowsHtml.join("\n")}
 ${calloutsHtml.join("\n")}
 </main>
-</div>
-${renderCommentsPopover()}`
+</div>`
 
 		writeFileSync(
 			join(outDir, "lifecycles.html"),

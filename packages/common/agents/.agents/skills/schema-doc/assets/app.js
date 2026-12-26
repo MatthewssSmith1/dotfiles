@@ -50,7 +50,7 @@
 			const det = $(".prop-details", el)
 			if (det) det.open = true
 		}
-		history.pushState(null, "", `#${id}`)
+		history.pushState(null, "", `#${encodeURIComponent(id)}`)
 		el.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" })
 		flash(el)
 	}
@@ -431,319 +431,400 @@
 		}
 	}
 
-	// Review comments (localStorage keyed by docId)
+	const threads = new Map(), pending = new Map(), saved = new Map()
+	const triggers = $$("[data-comment-trigger]")
+	const emptyIcon = triggers[0]?.innerHTML, commentIcon = $("#comments-btn svg")?.outerHTML || emptyIcon
 	const docId = root.dataset.docId || "default"
-	const docTitle = root.dataset.docTitle || document.title
-	const storageKey = `schema-doc:comments:${docId}`
-	const commentsBtn = $("#comments-btn")
-	const commentsCountEl = $("#comments-count")
-	const copyBtn = $("#copy-comments")
-	const commentsPop = $("#comments-pop")
-
-	const loadComments = () => {
+	const storageKey = `schema-doc:threads:${docId}`
+	const legacyKey = `schema-doc:comments:${docId}`
+	const uid = () => crypto.randomUUID?.() || crypto.getRandomValues(new Uint32Array(4)).join("-")
+	const paths = {
+		user: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
+		bot: 'M12 8V4H8M2 14h2m16 0h2M9 13v2m6-2v2M6 8h12q2 0 2 2v8q0 2-2 2H6q-2 0-2-2v-8q0-2 2-2Z',
+		pencil: 'm17 3 4 4M3 17l14-14a2.83 2.83 0 0 1 4 4L7 21l-5 1Z',
+		open: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M13 12a1 1 0 1 1-2 0 1 1 0 1 1 2 0',
+		closed: 'M22 11.08V12a10 10 0 1 1-5.93-9.14M22 4 12 14l-3-3',
+		back: 'M19 12H5m7 7-7-7 7-7', jump: 'M7 17 17 7M7 7h10v10',
+		check: 'm5 12 4 4L19 6', loading: 'M21 12a9 9 0 1 1-9-9',
+		error: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 8v4m0 4h.01',
+		plus: 'M5 12h14M12 5v14', x: 'M18 6 6 18M6 6l12 12', reply: 'm9 17-5-5 5-5M4 12h10a6 6 0 0 1 6 6v2'
+	}
+	const icon = (name, size = 15) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]}"/></svg>`
+	function labelOf(anchor) {
+		return $(`[data-comment-target="${CSS.escape(anchor)}"]`)?.dataset.commentLabel ||
+			anchor.replace(/^ch-/, "").replace(/:/g, " · ").replace(/[-_]+/g, " ").replace(/(^|· )\w/g, s => s.toUpperCase())
+	}
+	const anchorOf = (btn) => btn.dataset.commentTrigger || btn.closest("[data-comment-target]")?.dataset.commentTarget
+	const currentPageFile = () => location.pathname.split("/").pop() || "index.html"
+	const makeAnchor = id => ({ id, page: currentPageFile(), label: labelOf(id) })
+	const anchorId = a => typeof a === "string" ? a : a.id
+	const pageOf = a => a.page || "index.html"
+	const anchorLabel = a => a.label || labelOf(anchorId(a))
+	const href = a => `./${pageOf(a)}#${encodeURIComponent(anchorId(a))}`
+	const onPage = t => pageOf(t.anchor) === currentPageFile()
+	const drawer = $("dialog.cmt-drawer") || document.createElement("dialog")
+	drawer.className = "cmt-drawer"
+	drawer.id = "comments-drawer"
+	$("#comments-btn")?.setAttribute("aria-controls", drawer.id)
+	drawer.setAttribute("aria-labelledby", "drawer-title")
+	drawer.innerHTML = `<header class="drawer-head"><button data-back hidden>${icon('back')}All</button><h2 id="drawer-title">Comments</h2>
+		<span role="status"></span><button data-retry hidden>Retry</button>
+		<button data-new title="New thread" aria-label="New thread" hidden>${icon('plus',16)}</button>
+		<button data-copy title="Copy threads" aria-label="Copy threads">${$("#copy-comments svg")?.outerHTML || "Copy"}</button>
+		<button aria-label="Close drawer" title="Close drawer" data-dismiss>${icon('x',16)}</button></header>
+		<div class="drawer-sub"><div class="seg" role="group" aria-label="Filter threads"><button>Open</button><button>All</button></div></div>
+		<div class="thread-list"></div>`
+	document.body.append(drawer)
+	const list = $(".thread-list", drawer), sync = $("[role=status]", drawer), retry = $("[data-retry]", drawer)
+	let scope, all, live, loading = true, loadError, generation = 0
+	function persist() {
 		try {
-			return JSON.parse(localStorage.getItem(storageKey) || "{}")
-		} catch {
-			return {}
-		}
+			localStorage.setItem(storageKey, JSON.stringify([...threads.values()]))
+			return true
+		} catch { return false }
 	}
-	const saveComments = (map) => {
-		localStorage.setItem(storageKey, JSON.stringify(map))
-	}
-
-	let comments = loadComments()
-
-	const targetMetaOf = (el) => ({
-		targetId: el.dataset.commentTarget,
-		kind: el.dataset.commentKind || "note",
-		label: el.dataset.commentLabel || el.dataset.commentTarget,
-		meta: el.dataset.commentMeta || ""
-	})
-
-	const findTargetHost = (targetId) =>
-		$(`[data-comment-target="${CSS.escape(targetId)}"]`)
-
-	const removeEditorFor = (targetId) => {
-		const existing = $(`.cmt-editor[data-for="${CSS.escape(targetId)}"]`)
-		if (!existing) return
-		const row = existing.closest("tr.cmt-row")
-		if (row) row.remove()
-		else existing.remove()
-	}
-
-	const renderTargetPreview = (targetId) => {
-		const host = findTargetHost(targetId)
-		if (!host) return
-		const btn = $(`[data-comment-trigger="${CSS.escape(targetId)}"]`, host) || $(".cmt-btn", host)
-		const entry = comments[targetId]
-		btn?.classList.toggle("has-comment", Boolean(entry))
-
-		// Remove previous preview
-		const oldPreview = $(`.cmt-preview[data-for="${CSS.escape(targetId)}"]`)
-		if (oldPreview) {
-			const tr = oldPreview.closest("tr.cmt-row")
-			if (tr) tr.remove()
-			else oldPreview.remove()
-		}
-
-		if (!entry) return
-		const preview = document.createElement("div")
-		preview.className = "cmt-preview"
-		preview.dataset.for = targetId
-		preview.title = "Click to edit comment"
-		preview.textContent = entry.text
-		preview.addEventListener("click", () => openInlineEditor(host))
-
-		if (host.tagName === "TR") {
-			const tr = document.createElement("tr")
-			tr.className = "cmt-row"
-			const td = document.createElement("td")
-			td.colSpan = 3
-			td.appendChild(preview)
-			tr.appendChild(td)
-			host.after(tr)
-		} else {
-			const slot = $(":scope > .cmt-slot", host) || $(":scope > .tbl-body > .cmt-slot", host) || host
-			slot.appendChild(preview)
-		}
-	}
-
-	const openInlineEditor = (host) => {
-		const info = targetMetaOf(host)
-		const existing = $(`.cmt-editor[data-for="${CSS.escape(info.targetId)}"]`)
-		if (existing) {
-			existing.querySelector("textarea")?.focus()
-			return
-		}
-		// Hide preview while editing
-		const prev = $(`.cmt-preview[data-for="${CSS.escape(info.targetId)}"]`)
-		if (prev) {
-			const tr = prev.closest("tr.cmt-row")
-			if (tr) tr.remove()
-			else prev.remove()
-		}
-		const current = comments[info.targetId]
-		const box = document.createElement("div")
-		box.className = "cmt-editor"
-		box.dataset.for = info.targetId
-		box.innerHTML = `<textarea placeholder="Add review comment for ${escHtml(info.label)}…">${escHtml(current?.text ?? "")}</textarea><div class="cmt-editor-bar"><button type="button" class="primary" data-act="save">Save</button><button type="button" data-act="cancel">Cancel</button>${current ? `<button type="button" class="danger" data-act="delete">Delete</button>` : ""}</div>`
-
-		const ta = $("textarea", box)
-		const commit = () => {
-			const text = ta.value.trim()
-			if (text) {
-				comments[info.targetId] = { ...info, text, updatedAt: new Date().toISOString() }
-			} else {
-				delete comments[info.targetId]
-			}
-			saveComments(comments)
-			removeEditorFor(info.targetId)
-			syncCommentsUi()
-		}
-		const cancel = () => {
-			removeEditorFor(info.targetId)
-			renderTargetPreview(info.targetId)
-		}
-		const del = () => {
-			delete comments[info.targetId]
-			saveComments(comments)
-			removeEditorFor(info.targetId)
-			syncCommentsUi()
-		}
-
-		box.addEventListener("click", (e) => {
-			const act = e.target.closest("button")?.dataset.act
-			if (act === "save") commit()
-			else if (act === "cancel") cancel()
-			else if (act === "delete") del()
-		})
-		ta.addEventListener("keydown", (e) => {
-			if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-				e.preventDefault()
-				commit()
-			} else if (e.key === "Escape") {
-				e.preventDefault()
-				cancel()
-			}
-		})
-
-		if (host.tagName === "TR") {
-			const tr = document.createElement("tr")
-			tr.className = "cmt-row"
-			const td = document.createElement("td")
-			td.colSpan = 3
-			td.appendChild(box)
-			tr.appendChild(td)
-			host.after(tr)
-		} else {
-			const slot = $(":scope > .cmt-slot", host) || $(":scope > .tbl-body > .cmt-slot", host) || host
-			slot.appendChild(box)
-		}
-		ta.focus()
-		ta.setSelectionRange(ta.value.length, ta.value.length)
-	}
-
-	const formatCommentsMarkdown = () => {
-		const entries = Object.values(comments)
-		if (!entries.length) return ""
-		const rank = { general: 0, proposal: 1, chapter: 2, table: 3, column: 4, constraint: 5, enum: 6, lifecycle: 7, step: 8 }
-		entries.sort((a, b) => (rank[a.kind] ?? 9) - (rank[b.kind] ?? 9) || a.label.localeCompare(b.label))
-		const lines = [`## Review comments — ${docTitle}`, ""]
-		for (const c of entries) {
-			if (c.kind === "general") {
-				lines.push("### General")
-			} else {
-				const detail = [c.kind, c.meta].filter(Boolean).join(" · ")
-				lines.push(`### \`${c.label}\` (${detail})`)
-			}
-			for (const row of c.text.split("\n")) lines.push(row.trim() ? `- ${row}` : "")
-			lines.push("")
-		}
-		return lines.join("\n").trimEnd() + "\n"
-	}
-
-	const renderCommentsPop = () => {
-		if (!commentsPop || commentsPop.hidden) return
-		const entries = Object.values(comments)
-		const list = $(".comments-pop-list", commentsPop)
-		const clearBtn = $('[data-act="clear-all"]', commentsPop)
-		if (clearBtn) clearBtn.hidden = entries.length === 0
-		if (!entries.length) {
-			list.innerHTML = `<p class="comments-empty">No review comments yet. Hover any chapter, table, column, or constraint and click + to add one.</p>`
-			return
-		}
-		list.innerHTML = entries
-			.map(
-				(c) =>
-					`<div class="cmt-item" data-id="${escHtml(c.targetId)}"><div class="cmt-item-head"><button type="button" class="cmt-item-link" data-jump="${escHtml(c.targetId)}">${escHtml(c.label)}</button><span class="cmt-item-kind">${escHtml(c.kind)}</span><button type="button" class="cmt-item-del" data-del="${escHtml(c.targetId)}" aria-label="Delete comment">×</button></div><p class="cmt-item-text">${escHtml(c.text)}</p></div>`
-			)
-			.join("")
-	}
-
-	const syncCommentsUi = () => {
-		const count = Object.keys(comments).length
-		if (commentsCountEl) commentsCountEl.textContent = String(count)
-		commentsBtn?.classList.toggle("has-items", count > 0)
-		copyBtn?.classList.toggle("has-items", count > 0)
-
-		// Update sidebar outline comment dots
-		const commentedTables = new Set()
-		for (const c of Object.values(comments)) {
-			if (c.kind === "table") commentedTables.add(c.targetId)
-			else if (c.kind === "column" || c.kind === "constraint") commentedTables.add(c.targetId.split(":")[0])
-		}
-		for (const a of outlineLinks) {
-			const id = a.getAttribute("href").slice(1)
-			a.classList.toggle("has-comment", commentedTables.has(id))
-		}
-
-		// Sync inline previews on current page
-		for (const host of $$("[data-comment-target]")) {
-			const id = host.dataset.commentTarget
-			if (!$(`.cmt-editor[data-for="${CSS.escape(id)}"]`)) renderTargetPreview(id)
-		}
-		renderCommentsPop()
-	}
-
-	document.addEventListener("click", (e) => {
-		const btn = e.target.closest(".cmt-btn")
-		if (btn) {
-			const host = btn.closest("[data-comment-target]")
-			if (host) openInlineEditor(host)
-			return
-		}
-		if (commentsPop && !commentsPop.hidden && !e.target.closest("#comments-pop") && !e.target.closest("#comments-btn")) {
-			commentsPop.hidden = true
-			commentsBtn?.setAttribute("aria-expanded", "false")
-		}
-	})
-
-	commentsBtn?.addEventListener("click", () => {
-		if (!commentsPop) return
-		const open = commentsPop.hidden
-		commentsPop.hidden = !open
-		commentsBtn.setAttribute("aria-expanded", String(open))
-		if (open) renderCommentsPop()
-	})
-
-	commentsPop?.addEventListener("click", (e) => {
-		const act = e.target.closest("button")?.dataset.act
-		if (act === "add-general") {
-			const list = $(".comments-pop-list", commentsPop)
-			if ($(".cmt-editor", list)) return
-			const current = comments["__general__"]
-			const box = document.createElement("div")
-			box.className = "cmt-editor"
-			box.innerHTML = `<textarea placeholder="General review comment…">${escHtml(current?.text ?? "")}</textarea><div class="cmt-editor-bar"><button type="button" class="primary" data-g="save">Save</button><button type="button" data-g="cancel">Cancel</button></div>`
-			list.prepend(box)
-			const ta = $("textarea", box)
-			ta.focus()
-			box.addEventListener("click", (ev) => {
-				const g = ev.target.closest("button")?.dataset.g
-				if (g === "save") {
-					const text = ta.value.trim()
-					if (text) comments["__general__"] = { targetId: "__general__", kind: "general", label: "General", meta: "", text, updatedAt: new Date().toISOString() }
-					else delete comments["__general__"]
-					saveComments(comments)
-					syncCommentsUi()
-				} else if (g === "cancel") {
-					renderCommentsPop()
+	function loadLocal() {
+		try {
+			for (const t of JSON.parse(localStorage.getItem(storageKey) || "[]")) threads.set(t.id, t)
+			const legacy = JSON.parse(localStorage.getItem(legacyKey) || "null")
+			if (legacy) {
+				for (const [id, entry] of Object.entries(legacy)) {
+					const page = ["lifecycle", "step"].includes(entry.kind) ? "lifecycles.html" : "index.html"
+					const anchor = { id, page, label: entry.label || labelOf(id) }
+					const t = { id: uid(), anchor, revision: 0, status: "open", messages: [{ id: uid(), author: "Human", text: entry.text }] }
+					threads.set(t.id, t)
 				}
+				if (persist()) localStorage.removeItem(legacyKey)
+			}
+		} catch { /* Storage may be unavailable on file URLs. */ }
+		loading = false
+		indicators()
+		if (drawer.open) render()
+	}
+	async function boot() {
+		try {
+			const res = await fetch("/api/health", { cache: "no-store" })
+			live = res.ok && res.headers.get("content-type")?.includes("application/json") && (await res.json())?.threads === true
+		} catch { live = false }
+		if (live) load()
+		else loadLocal()
+	}
+	function indicators() {
+		const open = [...threads.values()].filter(t => t.status === "open")
+		const anchors = new Set(open.filter(onPage).map(t => anchorId(t.anchor)))
+		if ($("#comments-count")) $("#comments-count").textContent = open.length
+		$("#comments-btn")?.classList.toggle("has-items", !!open.length)
+		$("#copy-comments")?.classList.toggle("has-items", !!threads.size)
+		const marked = new Set(anchors)
+		for (const id of anchors) marked.add(id.split(":")[0])
+		for (const a of $$('.outline a[href^="#"]')) a.classList.toggle("has-comment", marked.has(a.hash.slice(1)))
+		for (const btn of triggers) {
+			const active = anchors.has(anchorOf(btn))
+			if (active === btn.classList.contains("has-comment")) continue
+			btn.classList.toggle("has-comment", active)
+			btn.innerHTML = active ? commentIcon : emptyIcon
+		}
+		if (!live && !loading) {
+			sync.textContent = "Local"
+			return
+		}
+		const error = [...pending.values()].find(p => p.error)?.error || loadError
+		retry.hidden = !error
+		sync.classList.toggle("sync-error", !!error)
+		sync.title = error || ""
+		sync.classList.toggle("sync-busy", !error && !!(pending.size || loading))
+		const text = error?.split(" · ")[0] || (pending.size ? "Saving…" : loading ? "Loading…" : "Saved")
+		sync.innerHTML = `${icon(error ? 'error' : pending.size || loading ? 'loading' : 'check', 14)}<span>${escHtml(text)}</span>`
+	}
+	async function fetchThreads() {
+		const response = await fetch("/api/threads", { cache: "no-store" })
+		if (!response.ok) throw Error()
+		return response.json()
+	}
+	async function load() {
+		const current = ++generation
+		loading = true
+		loadError = null
+		indicators()
+		try {
+			const rows = await fetchThreads()
+			if (current !== generation) return
+			for (const t of rows) {
+				if (pending.has(t.id) || threads.get(t.id)?.revision > t.revision) continue
+				threads.set(t.id, t)
+				saved.set(t.id, t)
+			}
+		} catch {
+			if (current === generation) loadError = "Load failed"
+		} finally {
+			if (current === generation) {
+				loading = false
+				indicators()
+				if (drawer.open) render()
+			}
+		}
+	}
+	function change(t) {
+		threads.set(t.id, t)
+		if (!live) {
+			persist()
+			indicators()
+			return
+		}
+		const p = pending.get(t.id) || {}
+		pending.set(t.id, p)
+		clearTimeout(p.timer)
+		if (!p.error) p.timer = setTimeout(() => save(t.id), 350)
+		indicators()
+	}
+	async function save(id) {
+		const p = pending.get(id)
+		if (!p || p.busy || p.error) return
+		clearTimeout(p.timer)
+		p.busy = true
+		try {
+			if (p.conflict) {
+				const remote = (await fetchThreads()).find(t => t.id === id)
+				const local = threads.get(id), base = saved.get(id)
+				const messages = new Map(remote.messages.map(m => [m.id, m]))
+				for (const m of local.messages) {
+					if (base?.messages.find(b => b.id === m.id)?.text !== m.text) messages.set(m.id, m)
+				}
+				const status = local.status === base?.status ? remote.status : local.status
+				threads.set(id, { ...remote, status, messages: [...messages.values()] })
+				saved.set(id, remote)
+				p.conflict = false
+				if (drawer.open && !$("textarea", list)) render()
+			}
+			const sent = threads.get(id)
+			const response = await fetch(`/api/threads/${encodeURIComponent(id)}`, {
+				method: "PUT", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify(sent)
 			})
-			return
+			p.conflict = response.status === 409
+			if (!response.ok) throw Error()
+			const result = await response.json()
+			saved.set(id, result)
+			const latest = threads.get(id)
+			threads.set(id, { ...latest, revision: result.revision })
+			if (latest === sent) pending.delete(id)
+		} catch {
+			p.error = p.conflict ? "Conflict · retry keeps your edits" : "Save failed"
+		} finally {
+			p.busy = false
+			indicators()
+			if (pending.has(id) && !p.error) save(id)
 		}
-		if (act === "clear-all") {
-			comments = {}
-			saveComments(comments)
-			syncCommentsUi()
-			return
-		}
-		const delId = e.target.closest("[data-del]")?.dataset.del
-		if (delId) {
-			delete comments[delId]
-			saveComments(comments)
-			syncCommentsUi()
-			return
-		}
-		const jumpId = e.target.closest("[data-jump]")?.dataset.jump
-		if (jumpId) {
-			if (jumpId === "__general__") {
-				$('[data-act="add-general"]', commentsPop)?.click()
+	}
+	const flush = () => pending.forEach((_, id) => save(id))
+	document.addEventListener("visibilitychange", () => { if (document.hidden) flush() })
+	window.addEventListener("beforeunload", e => {
+		if (!pending.size) return
+		flush()
+		e.preventDefault()
+		e.returnValue = true
+	})
+	retry.onclick = () => {
+		for (const p of pending.values()) p.error = null
+		flush()
+		if (loadError) load()
+		indicators()
+	}
+	const visible = () => [...threads.values()].filter(t => scope ? onPage(t) && anchorId(t.anchor) === scope : all || t.status === "open")
+	function compose(card, id, message) {
+		const area = document.createElement("textarea")
+		const mid = message?.id || uid()
+		area.placeholder = message ? "Edit message" : threads.has(id) ? "Reply…" : "New comment…"
+		area.setAttribute("aria-label", area.placeholder)
+		area.value = message?.text || ""
+		area.oninput = () => {
+			if (!area.value.trim()) {
+				area.setCustomValidity("Message cannot be empty")
 				return
 			}
-			commentsPop.hidden = true
-			commentsBtn?.setAttribute("aria-expanded", "false")
-			if (isMobile()) setSide(false)
-			const targetEl = document.getElementById(jumpId) || findTargetHost(jumpId)
-			if (targetEl?.id) jump(targetEl.id)
-			else targetEl?.scrollIntoView({ behavior: "smooth", block: "center" })
+			area.setCustomValidity("")
+			const t = threads.get(id) || { id, anchor: makeAnchor(scope), revision: 0, messages: [], status: "open" }
+			const messages = new Map(t.messages.map(m => [m.id, m]))
+			messages.set(mid, { id: mid, author: "Human", text: area.value })
+			change({ ...t, messages: [...messages.values()] })
 		}
+		const done = $("[data-done]", card)
+		done.hidden = false
+		done.onclick = () => {
+			if (!area.value.trim() && threads.get(id)?.messages.some(m => m.id === mid)) return area.reportValidity()
+			flush()
+			render()
+		}
+		area.onkeydown = e => {
+			if (e.isComposing) return
+			if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+				e.preventDefault()
+				done.click()
+			}
+			if (e.key !== "Escape") return
+			e.preventDefault()
+			e.stopPropagation()
+			const t = threads.get(id)
+			if (t) {
+				const messages = message ? t.messages.map(m => m.id === mid ? message : m) : t.messages.filter(m => m.id !== mid)
+				if (messages.length) change({ ...t, messages })
+				else if (saved.has(id) || pending.get(id)?.busy) change({ ...t, status: "closed" })
+				else {
+					clearTimeout(pending.get(id)?.timer)
+					pending.delete(id)
+					threads.delete(id)
+					if (!live) persist()
+					indicators()
+				}
+			}
+			if (scope && !visible().length) drawer.close()
+			else render()
+		}
+		$$("[data-edit], [data-reply]", card).forEach(btn => btn.hidden = true)
+		if (message) $(".thread-text", $$(".thread-msg", card)[threads.get(id).messages.findIndex(m => m.id === mid)]).replaceWith(area)
+		else $(".thread-actions", card).before(area)
+		area.focus()
+	}
+	function addCard(t) {
+		const id = t?.id || uid(), anchor = t?.anchor || makeAnchor(scope)
+		const open = !t || t.status === "open"
+		const card = document.createElement("article")
+		card.className = "thread-item"
+		card.innerHTML = `<div class="thread-head"><a href="${escHtml(href(anchor))}">${escHtml(anchorLabel(anchor))}${icon('jump',12)}</a>
+			<button type="button" class="thread-status" data-state="${open ? 'open' : 'closed'}" title="${open ? 'Close' : 'Reopen'} thread">${icon(open ? 'open' : 'closed',14)}${open ? 'Open' : 'Closed'}</button></div>
+			<div class="thread-actions"><button data-reply>${icon('reply',14)}Reply</button><button data-done hidden>${icon('check',14)}Done <kbd>⌘↵</kbd></button></div>`
+		$("a", card).onclick = e => {
+			if (e.metaKey || e.ctrlKey || e.shiftKey) return
+			drawer.close()
+			if (pageOf(anchor) !== currentPageFile()) return
+			const target = anchorId(anchor)
+			if (document.getElementById(target)) {
+				e.preventDefault()
+				jump(target)
+			}
+		}
+		for (const m of t?.messages || []) {
+			const block = document.createElement("div")
+			block.className = "thread-msg"
+			block.dataset.author = m.author
+			block.innerHTML = `<div class="thread-author">${icon(m.author === 'Human' ? 'user' : 'bot',13)}<strong>${escHtml(m.author)}</strong></div><p class="thread-text">${escHtml(m.text)}</p>`
+			if (open && m.author === "Human") {
+				const edit = document.createElement("button")
+				edit.dataset.edit = ""
+				edit.setAttribute("aria-label", "Edit")
+				edit.innerHTML = icon('pencil',13)
+				edit.onclick = () => compose(card, id, m)
+				$("strong", block).after(edit)
+			}
+			$(".thread-actions", card).before(block)
+		}
+		$("[data-reply]", card).hidden = !open
+		$("[data-reply]", card).onclick = () => compose(card, id)
+		$("[data-state]", card).hidden = !t
+		$("[data-state]", card).onclick = () => {
+			change({ ...threads.get(id), status: open ? "closed" : "open" })
+			save(id)
+			render()
+		}
+		list.append(card)
+		if (!t) compose(card, id)
+	}
+	function render() {
+		const rows = visible()
+		list.replaceChildren()
+		$(".drawer-sub", drawer).hidden = !!scope
+		$("[data-new]", drawer).hidden = !scope || !rows.length
+		$$(".seg button", drawer).forEach((b, i) => b.setAttribute("aria-pressed", String(i === Number(all))))
+		rows.forEach(addCard)
+		if (!rows.length && scope) addCard()
+		if (!rows.length && !scope) list.innerHTML = `<p class="comments-empty">No ${all ? "" : "open "}threads</p>`
+	}
+	function setScope(anchor) {
+		scope = anchor
+		all = false
+		const heading = $("#drawer-title", drawer)
+		heading.textContent = heading.title = scope ? anchorLabel(scope) : "Comments"
+		$("[data-back]", drawer).hidden = !scope
+		list.scrollTop = 0
+	}
+	$("[data-back]", drawer).onclick = () => { setScope(); render() }
+	function show(anchor) {
+		setScope(anchor)
+		setSide(false)
+		list.replaceChildren()
+		$(".drawer-sub", drawer).hidden = $("[data-new]", drawer).hidden = true
+		drawer.showModal()
+		$("#comments-btn")?.setAttribute("aria-expanded", "true")
+		if (loading) return
+		if (live) load()
+		else render()
+	}
+	for (const btn of triggers) btn.addEventListener("click", e => {
+		e.preventDefault()
+		e.stopPropagation()
+		show(anchorOf(btn))
 	})
-
-	copyBtn?.addEventListener("click", async () => {
-		const md = formatCommentsMarkdown()
-		if (!md) return
+	$("#comments-btn")?.addEventListener("click", () => show())
+	$("[data-dismiss]", drawer).onclick = () => drawer.close()
+	drawer.addEventListener("close", () => {
+		$("#comments-btn")?.setAttribute("aria-expanded", "false")
+		flush()
+	})
+	$("[data-new]", drawer).onclick = () => { render(); addCard() }
+	$$(".seg button", drawer).forEach((b, i) => b.onclick = () => { all = !!i; render() })
+	function markdown(includeClosed) {
+		const rows = [...threads.values()]
+		const open = rows.filter(t => t.status === "open")
+		const groups = new Map()
+		for (const t of includeClosed || !open.length ? rows : open) {
+			const label = anchorLabel(t.anchor)
+			if (!groups.has(label)) groups.set(label, [])
+			groups.get(label).push(t)
+		}
+		const lines = [`## Review comments — ${root.dataset.docTitle || document.title}`]
+		for (const [label, group] of groups) {
+			lines.push(`### ${label}`)
+			for (const t of group) {
+				lines.push(`[${t.status}](${href(t.anchor)})`)
+				for (const m of t.messages) lines.push(`**${m.author}:** ${m.text}`)
+			}
+		}
+		return lines.join("\n\n") + "\n"
+	}
+	for (const btn of $$("#copy-comments, .cmt-drawer [data-copy]")) btn.onclick = async () => {
+		if (!threads.size) return
+		const text = markdown(drawer.contains(btn) && all)
+		const original = btn.innerHTML
+		btn.disabled = true
+		let copied = false
 		try {
-			await navigator.clipboard.writeText(md)
+			await navigator.clipboard.writeText(text)
+			copied = true
 		} catch {
-			const ta = document.createElement("textarea")
-			ta.value = md
-			ta.style.position = "fixed"
-			ta.style.opacity = "0"
-			document.body.appendChild(ta)
-			ta.select()
-			document.execCommand("copy")
-			ta.remove()
+			const area = document.createElement("textarea")
+			area.value = text
+			area.style.cssText = "position:fixed;opacity:0"
+			;(drawer.open ? drawer : document.body).append(area)
+			area.select()
+			try { copied = document.execCommand("copy") } finally { area.remove() }
+		} finally {
+			btn.innerHTML = icon(copied ? "check" : "error")
+			setTimeout(() => { btn.innerHTML = original; btn.disabled = false }, 1500)
 		}
-		const label = $(".copy-label", copyBtn)
-		if (label) label.textContent = "Copied"
-		copyBtn.classList.add("copied")
-		setTimeout(() => {
-			if (label) label.textContent = "Copy"
-			copyBtn.classList.remove("copied")
-		}, 1400)
-	})
-
+	}
+	function revealSchemaAnchor() {
+		if (!location.hash) return
+		const anchor = decodeURIComponent(location.hash.slice(1))
+		const host = $(`[data-comment-target="${CSS.escape(anchor)}"]`)
+		if (host && (host.id !== anchor || !host.getClientRects().length)) {
+			if (host.closest(".prop-card-details")) host.closest(".prop-card-details").open = true
+			if (!host.getClientRects().length) setDiffView("all")
+			host.scrollIntoView({ behavior: "smooth" })
+			flash(host)
+		}
+	}
+	window.addEventListener("hashchange", revealSchemaAnchor)
+	boot()
+	revealSchemaAnchor()
 	// Escape closes popovers or mobile sheet
 	document.addEventListener("keydown", (e) => {
 		if (e.key !== "Escape") return
@@ -751,15 +832,10 @@
 			const btn = enumOwner
 			closeEnum()
 			btn.focus()
-		} else if (commentsPop && !commentsPop.hidden) {
-			commentsPop.hidden = true
-			commentsBtn?.setAttribute("aria-expanded", "false")
-			commentsBtn?.focus()
 		} else if (sidebar?.classList.contains("open") && isMobile()) {
 			setSide(false)
 			toggle?.focus()
 		}
 	})
 
-	syncCommentsUi()
 })()

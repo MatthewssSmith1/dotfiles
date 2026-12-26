@@ -37,6 +37,8 @@ export function verifySite({ schema, editorial, diff = null, proposals = null, l
 	}
 
 	const index = readFileSync(join(siteDir, "index.html"), "utf8")
+	const extraHrefs = new Set(Array.isArray(editorial.extraPages) ? editorial.extraPages.map((p) => p?.href) : [])
+	const pageNav = /<nav class="side-pages"[^>]*>[\s\S]*?<\/nav>/
 	const lcHtml = lifecycles ? readFileSync(join(siteDir, "lifecycles.html"), "utf8") : null
 
 	// Extract each table article's own body (excluding nested sidecars)
@@ -166,6 +168,11 @@ export function verifySite({ schema, editorial, diff = null, proposals = null, l
 	// 4. Every in-page link, FK link, SVG link, and lifecycle link resolves
 	{
 		const problems = []
+		const nav = index.match(pageNav)?.[0] ?? ""
+		const links = new Set([...nav.matchAll(/<a href="([^"]+)"/g)].map((m) => decode(m[1])))
+		for (const href of extraHrefs) {
+			if (!links.has(href)) problems.push(`index.html missing sidebar link ${href}`)
+		}
 		const ids = new Set([...index.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]))
 		const hrefs = [...index.matchAll(/href="#([^"]*)"/g)].map((m) => decode(m[1]))
 		for (const h of hrefs) {
@@ -238,7 +245,11 @@ export function verifySite({ schema, editorial, diff = null, proposals = null, l
 					problems.push(`${name}: SVG missing numeric viewBox`)
 				}
 			}
-			for (const m of html.matchAll(/(?:href|src)="([^"#][^"]*)"/g)) {
+			// Projects can write custom pages after rendering. Check their nav links above, not their files.
+			const assets = html.replace(pageNav, (nav) => nav.replace(/<a href="([^"]+)">/g, (tag, href) =>
+				extraHrefs.has(decode(href)) ? "<a>" : tag
+			))
+			for (const m of assets.matchAll(/(?:href|src)="([^"#][^"]*)"/g)) {
 				const ref = m[1]
 				if (/^(https?:|data:|mailto:)/.test(ref)) {
 					if (!ref.startsWith("data:")) problems.push(`${name}: external reference ${ref}`)
