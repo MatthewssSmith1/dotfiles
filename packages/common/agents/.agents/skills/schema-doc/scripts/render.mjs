@@ -35,7 +35,6 @@ const ICON_SEARCH = icon(14, `<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3
 const MESSAGE_SQUARE = `<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>`
 const ICON_COMMENT = icon(15, MESSAGE_SQUARE)
 const ICON_COMMENT_ADD = icon(14, `${MESSAGE_SQUARE}<path d="M9 10h6M12 7v6"/>`)
-const ICON_COPY = icon(15, `<rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2"/>`)
 const ICON_SUN = icon(15, `<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>`, "icon-sun")
 const ICON_MOON = icon(15, `<path d="M12 3a9 9 0 1 0 9 9 9 9 0 0 1-9-9"/>`, "icon-moon")
 
@@ -647,7 +646,6 @@ ${controls}
 ${middleHtml}
 <div class="side-foot">
 <button type="button" class="foot-btn" id="comments-btn" aria-expanded="false" aria-controls="comments-drawer">${ICON_COMMENT}<span>Comments</span><span class="cmt-count" id="comments-count">0</span></button>
-<button type="button" class="foot-btn" id="copy-comments" title="Copy review comments as Markdown">${ICON_COPY}<span class="copy-label">Copy</span></button>
 <button type="button" class="foot-btn icon-only" id="theme" aria-label="Toggle light or dark theme" title="Toggle theme">${ICON_SUN}${ICON_MOON}</button>
 </div>
 <div class="side-resize" id="side-resize" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" title="Drag to resize · Double-click to reset"></div>

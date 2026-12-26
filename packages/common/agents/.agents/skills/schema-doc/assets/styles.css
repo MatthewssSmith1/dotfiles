@@ -141,6 +141,7 @@ button { font: inherit; color: inherit; }
 }
 
 .sidebar {
+	container-type: inline-size;
 	position: sticky;
 	top: 0;
 	height: 100vh;
@@ -151,14 +152,17 @@ button { font: inherit; color: inherit; }
 	min-width: 0;
 }
 
+.search, .seg, .side-pages, .side-pages a, .side-foot, .side-brand, .side-brand-full {
+	min-width: 0;
+	max-width: 100%;
+}
 .side-brand {
 	display: flex;
 	align-items: center;
 	gap: 9px;
 	padding: 14px 14px 10px;
-	min-width: 0;
 }
-.side-brand-full { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; }
+.side-brand-full { display: flex; align-items: center; gap: 8px; width: 100%; }
 .side-collapse-btn, .side-expand-btn {
 	display: none;
 	flex: none;
@@ -194,10 +198,19 @@ button { font: inherit; color: inherit; }
 	overflow: hidden;
 	text-overflow: ellipsis;
 	min-width: 0;
-	flex: 1;
+	flex: 1 1 auto;
 }
 .diff-pill {
-	flex: none;
+	flex: 0 1 auto;
+	min-width: 0;
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	text-decoration: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
 	font-size: 10.5px;
 	font-weight: 600;
 	letter-spacing: 0.03em;
@@ -233,6 +246,8 @@ button { font: inherit; color: inherit; }
 .side-controls {
 	padding: 10px 12px;
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	min-width: 0;
 	gap: 8px;
 	border-bottom: 1px solid var(--border);
 }
@@ -473,7 +488,6 @@ button { font: inherit; color: inherit; }
 }
 .foot-btn:hover { color: var(--foreground); background: var(--accent); }
 .foot-btn.has-items { color: var(--foreground); border-color: color-mix(in oklch, var(--comment-accent) 45%, var(--border)); }
-.foot-btn.copied { color: var(--diff-add); border-color: var(--diff-add); }
 .foot-btn.icon-only { width: 30px; padding: 0; margin-left: auto; flex: none; }
 .foot-btn svg { width: 14px; height: 14px; flex: none; }
 :root:not(.dark) #theme .icon-sun, .dark #theme .icon-moon { display: none; }
@@ -490,8 +504,12 @@ button { font: inherit; color: inherit; }
 	color: var(--comment-accent);
 }
 
+@container (max-width: 250px) {
+	.diff-pill .diff-pill-text { display: none; }
+	.diff-pill:not(:has(.diff-pill-icon)) { display: none; }
+	.search kbd { display: none; }
+}
 @container (max-width: 235px) {
-	.side-foot .copy-label { display: none; }
 	.side-foot .foot-btn { padding-inline: 5px; }
 }
 
@@ -501,7 +519,7 @@ button { font: inherit; color: inherit; }
 		display: block;
 		position: absolute;
 		top: 0;
-		right: -2px;
+		right: 0;
 		bottom: 0;
 		width: 5px;
 		cursor: col-resize;

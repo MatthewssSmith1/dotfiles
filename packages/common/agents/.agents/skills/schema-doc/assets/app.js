@@ -491,6 +491,7 @@
 		closed: 'M22 11.08V12a10 10 0 1 1-5.93-9.14M22 4 12 14l-3-3',
 		back: 'M19 12H5m7 7-7-7 7-7', jump: 'M7 17 17 7M7 7h10v10',
 		check: 'm5 12 4 4L19 6',
+		copy: 'M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2ZM4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2',
 		error: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 8v4m0 4h.01',
 		plus: 'M5 12h14M12 5v14', x: 'M18 6 6 18M6 6l12 12', reply: 'm9 17-5-5 5-5M4 12h10a6 6 0 0 1 6 6v2'
 	}
@@ -515,7 +516,7 @@
 	drawer.innerHTML = `<header class="drawer-head"><button data-back hidden>${icon('back')}All</button><h2 id="drawer-title">Comments</h2>
 		<span id="drawer-sync" role="status"><span class="sync-dot" aria-hidden="true"></span><span class="sync-label"></span></span><button data-retry hidden>Retry</button>
 		<button data-new title="New thread" aria-label="New thread" hidden>${icon('plus',16)}</button>
-		<button data-copy title="Copy threads" aria-label="Copy threads">${$("#copy-comments svg")?.outerHTML || "Copy"}</button>
+		<button id="drawer-copy" data-copy title="Copy threads" aria-label="Copy threads">${icon('copy')}</button>
 		<button aria-label="Close drawer" title="Close drawer" data-dismiss>${icon('x',16)}</button></header>
 		<div class="drawer-sub"><div class="seg" role="group" aria-label="Filter threads"><button>Open</button><button>All</button></div></div>
 		<div class="thread-list"></div>`
@@ -560,7 +561,6 @@
 		const anchors = new Set(open.filter(onPage).map(t => anchorId(t.anchor)))
 		if ($("#comments-count")) $("#comments-count").textContent = open.length
 		$("#comments-btn")?.classList.toggle("has-items", !!open.length)
-		$("#copy-comments")?.classList.toggle("has-items", !!threads.size)
 		const marked = new Set(anchors)
 		for (const id of anchors) marked.add(id.split(":")[0])
 		for (const a of $$('.outline a[href^="#"]')) a.classList.toggle("has-comment", marked.has(a.hash.slice(1)))
@@ -850,9 +850,10 @@
 		}
 		return lines.join("\n\n") + "\n"
 	}
-	for (const btn of $$("#copy-comments, .cmt-drawer [data-copy]")) btn.onclick = async () => {
+	const btn = $("#drawer-copy", drawer)
+	btn.onclick = async () => {
 		if (!threads.size) return
-		const text = markdown(drawer.contains(btn) && all)
+		const text = markdown(all)
 		const original = btn.innerHTML
 		btn.disabled = true
 		let copied = false
