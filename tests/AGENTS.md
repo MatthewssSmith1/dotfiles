@@ -25,6 +25,7 @@ Test behavior a user would notice: files written, kept, refused, or restored. Do
 | Desktop shortcut CLI or default area selection      | `tests/contract_test.sh`, `tests/desktop_sync_test.sh`                                                        |
 | Dotfiles menu, theme selector, or Windows VM helper | `tests/contract_test.sh`, matching `desktop_menu`, `desktop_theme_selector`, or `windows_vm` suite            |
 | OpenCode area, config, or launchers                 | `tests/contract_test.sh`, `tests/opencode_test.sh`                                                            |
+| Pi area, config, or launchers                       | `tests/contract_test.sh`, `tests/pi_test.sh`                                                                  |
 | Upstream script, manifest, or synced file           | `tests/contract_test.sh`, affected area suites                                                                |
 | Windows Terminal managed settings or merge script   | `tests/contract_test.sh`, `tests/windows_terminal_test.sh`                                                    |
 | Deployment primitives, topology, or profile parsing | `tests/contract_test.sh`, `tests/lean_engine_test.sh`, affected area suites                                   |

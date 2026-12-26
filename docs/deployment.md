@@ -12,6 +12,7 @@ Dotfiles deploys explicit qualified Stow packages and never treats the repositor
 | Herdr               | validation-only                                     | `ubuntu/herdr`                                                     |
 | Desktop             | `omarchy/desktop` plus guarded/structured ownership | validation-only                                                    |
 | OpenCode (optional) | `common/opencode`                                   | `common/opencode`                                                  |
+| Pi (optional)       | `common/pi`                                         | `common/pi`                                                        |
 
 ## Command Contract
 

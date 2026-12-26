@@ -17,7 +17,7 @@ The dispatcher is interactive-only and runs once per Bash process. Ubuntu loads 
 
 Every initializer is capability-guarded and receives `MISE_OFFLINE=1`; startup does not install, update, fetch, or emit missing-tool diagnostics. Starship is also skipped for `TERM=dumb`. The readable, user-owned regular `~/.config/dotfiles/local/bash.sh` is sourced last and remains untracked.
 
-Interactive `opencode` and `claude` use [directory-aware profiles](opencode.md#profiles-and-launching). Routing requires system Python 3.11+.
+Interactive `opencode`, `claude`, and `pi` use [directory-aware profiles](opencode.md#profiles-and-launching). Routing requires system Python 3.11+.
 
 ## Validation
 

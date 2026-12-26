@@ -40,7 +40,7 @@ There is no `export` prefix, quote removal, escaping, interpolation, command sub
 
 ## TrueFoundry Work Launchers
 
-The OpenCode and Claude work launchers (`opencode-work`/`c-work` and `claude-work`/`cx-work`, or plain `opencode`/`claude` while `agent-profile` is work) share one bundle, `truefoundry.env`, containing `TFY_API_KEY`. A launcher uses an inherited nonempty `TFY_API_KEY` as is. Otherwise it re-executes itself once through `dotfiles-secret exec-env truefoundry`, and it fails closed when `dotfiles-secret` is unavailable or the bundle does not set the key. Personal launchers never read the bundle. No host-local Bash wrapper is needed; remove any older `opencode-work()` override from `~/.config/dotfiles/local/bash.sh`.
+The OpenCode, Claude, and Pi work launchers (`opencode-work`/`c-work`, `claude-work`/`cx-work`, and `pi-work`, or plain `opencode`/`claude`/`pi` while `agent-profile` is work) share one bundle, `truefoundry.env`, containing `TFY_API_KEY`. A launcher uses an inherited nonempty `TFY_API_KEY` as is. Otherwise it re-executes itself once through `dotfiles-secret exec-env truefoundry`, and it fails closed when `dotfiles-secret` is unavailable or the bundle does not set the key. Personal launchers never read the bundle. No host-local Bash wrapper is needed; remove any older `opencode-work()` override from `~/.config/dotfiles/local/bash.sh`.
 
 Native Omarchy does not deploy `dotfiles-secret`, so work launches there need `TFY_API_KEY` from the caller's environment.
 
