@@ -27,6 +27,50 @@
 		if (e.target.closest("a") && isMobile()) setSide(false)
 	})
 
+	// Desktop sidebar
+	for (const a of $$(".side-pages a")) if (!a.title) a.title = a.textContent.trim()
+	const toggleSidebar = () => {
+		const collapsed = root.classList.toggle("side-collapsed")
+		localStorage.setItem("schema-doc:sidebar-collapsed", collapsed ? "1" : "0")
+	}
+	$("#side-collapse")?.addEventListener("click", toggleSidebar)
+	$("#side-expand")?.addEventListener("click", toggleSidebar)
+	document.addEventListener("keydown", (e) => {
+		if (isMobile() || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "b") return
+		if (e.target.closest("input, textarea, select") || e.target.isContentEditable) return
+		e.preventDefault()
+		if (!e.repeat) toggleSidebar()
+	})
+	const resize = $("#side-resize")
+	if (resize) {
+		let pointer, w
+		resize.addEventListener("pointerdown", (e) => {
+			if (isMobile() || root.classList.contains("side-collapsed") || e.button !== 0 || pointer != null) return
+			resize.setPointerCapture(e.pointerId)
+			pointer = e.pointerId
+			w = sidebar.offsetWidth
+			root.classList.add("side-resizing")
+		})
+		resize.addEventListener("pointermove", (e) => {
+			if (pointer !== e.pointerId) return
+			w = Math.round(Math.min(420, Math.max(200, e.clientX)))
+			root.style.setProperty("--sidebar-w", w + "px")
+		})
+		const finishResize = (e) => {
+			if (pointer !== e.pointerId) return
+			pointer = undefined
+			root.classList.remove("side-resizing")
+			localStorage.setItem("schema-doc:sidebar-w", String(w))
+		}
+		resize.addEventListener("pointerup", finishResize)
+		resize.addEventListener("pointercancel", finishResize)
+		resize.addEventListener("lostpointercapture", finishResize)
+		resize.addEventListener("dblclick", () => {
+			root.style.removeProperty("--sidebar-w")
+			localStorage.removeItem("schema-doc:sidebar-w")
+		})
+	}
+
 	// Smooth scroll & flash target
 	const flash = (el) => {
 		el.classList.remove("flash")
@@ -404,6 +448,7 @@
 			if (e.key === "/" && !e.target.closest("input, textarea")) {
 				e.preventDefault()
 				if (isMobile()) setSide(true)
+				else if (root.classList.contains("side-collapsed")) toggleSidebar()
 				input.focus()
 				input.select()
 			}
@@ -445,7 +490,7 @@
 		open: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M13 12a1 1 0 1 1-2 0 1 1 0 1 1 2 0',
 		closed: 'M22 11.08V12a10 10 0 1 1-5.93-9.14M22 4 12 14l-3-3',
 		back: 'M19 12H5m7 7-7-7 7-7', jump: 'M7 17 17 7M7 7h10v10',
-		check: 'm5 12 4 4L19 6', loading: 'M21 12a9 9 0 1 1-9-9',
+		check: 'm5 12 4 4L19 6',
 		error: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 8v4m0 4h.01',
 		plus: 'M5 12h14M12 5v14', x: 'M18 6 6 18M6 6l12 12', reply: 'm9 17-5-5 5-5M4 12h10a6 6 0 0 1 6 6v2'
 	}
@@ -468,7 +513,7 @@
 	$("#comments-btn")?.setAttribute("aria-controls", drawer.id)
 	drawer.setAttribute("aria-labelledby", "drawer-title")
 	drawer.innerHTML = `<header class="drawer-head"><button data-back hidden>${icon('back')}All</button><h2 id="drawer-title">Comments</h2>
-		<span role="status"></span><button data-retry hidden>Retry</button>
+		<span id="drawer-sync" role="status"><span class="sync-dot" aria-hidden="true"></span><span class="sync-label"></span></span><button data-retry hidden>Retry</button>
 		<button data-new title="New thread" aria-label="New thread" hidden>${icon('plus',16)}</button>
 		<button data-copy title="Copy threads" aria-label="Copy threads">${$("#copy-comments svg")?.outerHTML || "Copy"}</button>
 		<button aria-label="Close drawer" title="Close drawer" data-dismiss>${icon('x',16)}</button></header>
@@ -502,6 +547,7 @@
 		if (drawer.open) render()
 	}
 	async function boot() {
+		indicators()
 		try {
 			const res = await fetch("/api/health", { cache: "no-store" })
 			live = res.ok && res.headers.get("content-type")?.includes("application/json") && (await res.json())?.threads === true
@@ -524,17 +570,16 @@
 			btn.classList.toggle("has-comment", active)
 			btn.innerHTML = active ? commentIcon : emptyIcon
 		}
-		if (!live && !loading) {
-			sync.textContent = "Local"
-			return
-		}
+		const local = !live && !loading
 		const error = [...pending.values()].find(p => p.error)?.error || loadError
+		const status = error || (local ? "Local (saved in this browser)" : pending.size ? "Saving…" : loading ? "Loading…" : "Saved")
 		retry.hidden = !error
 		sync.classList.toggle("sync-error", !!error)
-		sync.title = error || ""
+		sync.classList.toggle("sync-local", local)
 		sync.classList.toggle("sync-busy", !error && !!(pending.size || loading))
-		const text = error?.split(" · ")[0] || (pending.size ? "Saving…" : loading ? "Loading…" : "Saved")
-		sync.innerHTML = `${icon(error ? 'error' : pending.size || loading ? 'loading' : 'check', 14)}<span>${escHtml(text)}</span>`
+		sync.title = status
+		sync.setAttribute("aria-label", status)
+		$(".sync-label", sync).textContent = status.split(" · ")[0]
 	}
 	async function fetchThreads() {
 		const response = await fetch("/api/threads", { cache: "no-store" })
@@ -630,6 +675,11 @@
 		indicators()
 	}
 	const visible = () => [...threads.values()].filter(t => scope ? onPage(t) && anchorId(t.anchor) === scope : all || t.status === "open")
+	const autoSize = (ta) => {
+		if (!ta) return
+		ta.style.height = "auto"
+		ta.style.height = `${Math.min(ta.scrollHeight, 260)}px`
+	}
 	function compose(card, id, message) {
 		const area = document.createElement("textarea")
 		const mid = message?.id || uid()
@@ -637,6 +687,7 @@
 		area.setAttribute("aria-label", area.placeholder)
 		area.value = message?.text || ""
 		area.oninput = () => {
+			autoSize(area)
 			if (!area.value.trim()) {
 				area.setCustomValidity("Message cannot be empty")
 				return
@@ -682,6 +733,7 @@
 		$$("[data-edit], [data-reply]", card).forEach(btn => btn.hidden = true)
 		if (message) $(".thread-text", $$(".thread-msg", card)[threads.get(id).messages.findIndex(m => m.id === mid)]).replaceWith(area)
 		else $(".thread-actions", card).before(area)
+		autoSize(area)
 		area.focus()
 	}
 	function addCard(t) {
@@ -765,6 +817,14 @@
 	})
 	$("#comments-btn")?.addEventListener("click", () => show())
 	$("[data-dismiss]", drawer).onclick = () => drawer.close()
+	let drawerDown = false
+	drawer.addEventListener("pointerdown", (e) => { drawerDown = e.target === drawer })
+	drawer.addEventListener("click", (e) => {
+		if (!drawerDown || e.target !== drawer) return
+		drawerDown = false
+		const r = drawer.getBoundingClientRect()
+		if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) drawer.close()
+	})
 	drawer.addEventListener("close", () => {
 		$("#comments-btn")?.setAttribute("aria-expanded", "false")
 		flush()

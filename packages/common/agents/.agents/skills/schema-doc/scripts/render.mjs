@@ -23,7 +23,11 @@ function icon(size, shapes, name) {
 }
 
 const ICON_SIDEBAR = icon(16, `<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/>`)
-const ICON_SCHEMA = icon(16, `<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5M3 12a9 3 0 0 0 18 0"/>`)
+const ICON_COLLAPSE = icon(16, `<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/>`)
+const ICON_EXPAND = icon(16, `<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/>`)
+const SCHEMA_SHAPES = `<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5M3 12a9 3 0 0 0 18 0"/>`
+const ICON_SCHEMA = icon(16, SCHEMA_SHAPES)
+const FAVICON = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><style>path,ellipse{stroke:#18181b}@media(prefers-color-scheme:dark){path,ellipse{stroke:#f4f4f5}}</style>${SCHEMA_SHAPES}</svg>`)}`
 const ICON_LIFECYCLES = icon(16, `<path d="M6 3v12M18 9a9 9 0 0 1-9 9"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/>`)
 const ICON_PAGE_DEFAULT = icon(16, `<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7ZM14 2v4a2 2 0 0 0 2 2h4M8 9h2M8 13h8M8 17h8"/>`)
 const ICON_BRAND = icon(16, `<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>`)
@@ -583,9 +587,9 @@ function renderSidebar(ctx, activePage, middleHtml) {
 		: `<span class="brand-mark" aria-hidden="true">${ICON_BRAND}</span>`
 	const pageNav = hasLifecycles || editorial.extraPages.length
 		? `<nav class="side-pages" aria-label="Pages">
-<a href="./index.html"${activePage === "schema" ? ' aria-current="page"' : ""}>${ICON_SCHEMA}<span>Schema</span></a>
-${hasLifecycles ? `<a href="./lifecycles.html"${activePage === "lifecycles" ? ' aria-current="page"' : ""}>${ICON_LIFECYCLES}<span>Lifecycles</span></a>` : ""}
-${editorial.extraPages.map((p) => `<a href="${esc(p.href)}">${p.iconSvg}<span>${esc(p.title)}</span></a>`).join("\n")}
+<a href="./index.html" title="Schema"${activePage === "schema" ? ' aria-current="page"' : ""}>${ICON_SCHEMA}<span>Schema</span></a>
+${hasLifecycles ? `<a href="./lifecycles.html" title="Lifecycles"${activePage === "lifecycles" ? ' aria-current="page"' : ""}>${ICON_LIFECYCLES}<span>Lifecycles</span></a>` : ""}
+${editorial.extraPages.map((p) => `<a href="${esc(p.href)}" title="${esc(p.title)}">${p.iconSvg}<span>${esc(p.title)}</span></a>`).join("\n")}
 </nav>`
 		: ""
 
@@ -634,7 +638,10 @@ ${facetFilter}
 	return `<button class="side-toggle" id="side-toggle" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="Toggle navigation">${ICON_SIDEBAR}</button>
 <div class="side-backdrop" id="side-backdrop"></div>
 <aside class="sidebar" id="sidebar" aria-label="Navigation">
-<div class="side-brand">${brandLogo}<span class="brand-title" title="${esc(editorial.title)}">${esc(editorial.title)}</span>${hasChanges ? `<span class="diff-pill">${changeSources.length > 1 ? `${changeSources.length} sources` : "Diff"}</span>` : ""}</div>
+<div class="side-brand">
+<div class="side-brand-full">${brandLogo}<span class="brand-title" title="${esc(editorial.title)}">${esc(editorial.title)}</span>${hasChanges ? `<span class="diff-pill">${changeSources.length > 1 ? `${changeSources.length} sources` : "Diff"}</span>` : ""}<button type="button" class="side-collapse-btn" id="side-collapse" aria-label="Collapse sidebar" title="Collapse sidebar (⌘B)">${ICON_COLLAPSE}</button></div>
+<button type="button" class="side-expand-btn" id="side-expand" aria-label="Expand sidebar" title="Expand sidebar (⌘B)"><span class="brand-rest">${brandLogo}</span><span class="brand-hover">${ICON_EXPAND}</span></button>
+</div>
 ${pageNav}
 ${controls}
 ${middleHtml}
@@ -643,6 +650,7 @@ ${middleHtml}
 <button type="button" class="foot-btn" id="copy-comments" title="Copy review comments as Markdown">${ICON_COPY}<span class="copy-label">Copy</span></button>
 <button type="button" class="foot-btn icon-only" id="theme" aria-label="Toggle light or dark theme" title="Toggle theme">${ICON_SUN}${ICON_MOON}</button>
 </div>
+<div class="side-resize" id="side-resize" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" title="Drag to resize · Double-click to reset"></div>
 </aside>`
 }
 
@@ -742,7 +750,13 @@ ${listSection}
 </section>`
 }
 
-const THEME_BOOT = `<script>(function(){var t=localStorage.getItem("schema-doc:theme");if(t?t==="dark":matchMedia("(prefers-color-scheme: dark)").matches)document.documentElement.classList.add("dark")})()</script>`
+const APPEARANCE_BOOT = `<script>(function(){
+const t = localStorage.getItem("schema-doc:theme")
+if (t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.classList.add("dark")
+if (localStorage.getItem("schema-doc:sidebar-collapsed") === "1") document.documentElement.classList.add("side-collapsed")
+const sw = Number(localStorage.getItem("schema-doc:sidebar-w"))
+if (sw >= 200 && sw <= 420) document.documentElement.style.setProperty("--sidebar-w", sw + "px")
+})()</script>`
 
 function renderPageShell({ title, description, docId, docTitle, hasDiff, body }) {
 	const diffAttrs = hasDiff ? ` data-has-diff="true" data-diff-view="changed"` : ""
@@ -754,9 +768,9 @@ function renderPageShell({ title, description, docId, docTitle, hasDiff, body })
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
 <link rel="preload" href="./inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="icon" href="data:,">
+<link rel="icon" href="${FAVICON}">
+${APPEARANCE_BOOT}
 <link rel="stylesheet" href="./styles.css">
-${THEME_BOOT}
 </head>
 <body>
 ${body}
