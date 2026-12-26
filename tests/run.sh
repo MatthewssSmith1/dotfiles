@@ -37,6 +37,7 @@ readonly TEST_FILES=(
   "$TEST_DIR/desktop_theme_selector_test.sh"
   "$TEST_DIR/windows_vm_test.sh"
   "$TEST_DIR/opencode_test.sh"
+  "$TEST_DIR/pi_test.sh"
   "$TEST_DIR/secrets_test.sh"
   "$TEST_DIR/windows_terminal_test.sh"
   "$TEST_DIR/desktop_shortcuts_generator_test.py"

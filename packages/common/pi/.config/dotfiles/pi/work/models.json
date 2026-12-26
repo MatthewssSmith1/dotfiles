@@ -1,0 +1,86 @@
+{
+  "$schema": "https://pi.dev/schemas/models.schema.json",
+  "providers": {
+    "truefoundry-gateway": {
+      "name": "TrueFoundry",
+      "baseUrl": "https://tfy.promptlens.trilogy.com",
+      "api": "openai-completions",
+      "apiKey": "$TFY_API_KEY",
+      "models": [
+        {
+          "id": "claude-group/claude-haiku-5-5",
+          "name": "Claude Haiku 5.5",
+          "reasoning": true,
+          "input": ["text", "image"],
+          "contextWindow": 1000000,
+          "maxTokens": 128000,
+          "compat": {
+            "cacheControlFormat": "anthropic"
+          }
+        },
+        {
+          "id": "claude-group/claude-opus-5-6",
+          "name": "Claude Opus 5.6",
+          "reasoning": true,
+          "input": ["text", "image"],
+          "contextWindow": 1000000,
+          "maxTokens": 128000,
+          "compat": {
+            "cacheControlFormat": "anthropic"
+          }
+        },
+        {
+          "id": "claude-group/claude-sonnet-5-6",
+          "name": "Claude Sonnet 5.6",
+          "reasoning": true,
+          "input": ["text", "image"],
+          "contextWindow": 1000000,
+          "maxTokens": 128000,
+          "compat": {
+            "cacheControlFormat": "anthropic"
+          }
+        },
+        {
+          "id": "gemini-group/gemini-4-carbon",
+          "name": "Gemini 4 Carbon",
+          "reasoning": true,
+          "input": ["text", "image"],
+          "contextWindow": 1048576,
+          "maxTokens": 32768
+        },
+        {
+          "id": "gemini-group/gemini-4-hydrogen",
+          "name": "Gemini 4 Hydrogen",
+          "reasoning": true,
+          "input": ["text", "image"],
+          "contextWindow": 1048576,
+          "maxTokens": 65536
+        },
+        {
+          "id": "gemini-group/gemini-4-neon",
+          "name": "Gemini 4 Neon",
+          "reasoning": true,
+          "input": ["text", "image"],
+          "contextWindow": 1048576,
+          "maxTokens": 65536
+        },
+        {
+          "id": "openai-group/gpt-6.2-sol",
+          "name": "GPT-6.2 Sol",
+          "reasoning": true,
+          "input": ["text", "image"],
+          "contextWindow": 1050000,
+          "maxTokens": 128000
+        },
+        {
+          "id": "openai-group/gpt-6.3-astra",
+          "name": "GPT-6.3 Astra",
+          "reasoning": true,
+          "input": ["text", "image"],
+          "contextWindow": 1050000,
+          "maxTokens": 128000
+        }
+      ]
+    }
+  }
+}

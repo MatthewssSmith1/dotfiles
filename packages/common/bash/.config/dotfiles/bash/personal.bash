@@ -110,6 +110,26 @@ claude() {
   esac
 }
 
+pi() {
+  local profile
+  profile="$(_dotfiles_profile)" || return
+  case "$profile" in
+    personal)
+      local launcher="$HOME/.local/share/dotfiles/bin/pi-launch"
+      if [[ -x "$launcher" ]]; then
+        "$launcher" personal "$@"
+      else
+        command pi "$@"
+      fi
+      ;;
+    work) pi-work "$@" ;;
+    *)
+      printf 'invalid agent profile: %s\n' "$DOTFILES_AGENT_PROFILE" >&2
+      return 2
+      ;;
+  esac
+}
+
 alias c-personal='opencode-personal'
 alias c-work='opencode-work'
 alias ap='agent-profile'

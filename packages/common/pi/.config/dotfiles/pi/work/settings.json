@@ -1,0 +1,17 @@
+{
+  "$schema": "https://pi.dev/schemas/settings.schema.json",
+  "theme": "system",
+  "quietStartup": "header",
+  "defaultProvider": "truefoundry-gateway",
+  "defaultModel": "openai-group/gpt-6.3-astra",
+  "defaultThinkingLevel": "medium",
+  "enabledModels": ["truefoundry-gateway/*"],
+  "extensions": ["-builtin:mcp"],
+  "packages": [
+    "npm:pi-mcp-adapter",
+    "npm:pi-subagents",
+    "npm:pi-web-access",
+    "npm:@juicesharp/rpiv-todo",
+    "npm:@juicesharp/rpiv-ask-user-question"
+  ]
+}

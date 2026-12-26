@@ -16,6 +16,7 @@ source "$SCRIPT_DIR/lib/areas/agents.sh"
 source "$SCRIPT_DIR/lib/areas/herdr.sh"
 source "$SCRIPT_DIR/lib/areas/desktop.sh"
 source "$SCRIPT_DIR/lib/areas/opencode.sh"
+source "$SCRIPT_DIR/lib/areas/pi.sh"
 
 MODE=""
 PROFILE_OVERRIDE=""
@@ -143,6 +144,7 @@ select_lean_remove_areas() {
     add_area nvim
     add_area herdr
     add_area opencode
+    add_area pi
     shopt -s nullglob
     for file in "$(lean_state_dir)"/*.json; do
       base="${file##*/}"

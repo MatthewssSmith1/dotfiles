@@ -1,0 +1,16 @@
+{
+  "$schema": "https://pi.dev/schemas/settings.schema.json",
+  "theme": "system",
+  "quietStartup": "header",
+  "defaultProvider": "openai-codex",
+  "defaultThinkingLevel": "medium",
+  "enabledModels": ["openai-codex/*"],
+  "extensions": ["-builtin:mcp"],
+  "packages": [
+    "npm:pi-mcp-adapter",
+    "npm:pi-subagents",
+    "npm:pi-web-access",
+    "npm:@juicesharp/rpiv-todo",
+    "npm:@juicesharp/rpiv-ask-user-question"
+  ]
+}

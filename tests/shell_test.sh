@@ -267,6 +267,35 @@ set -e
 ((status != 0)) || fail 'Claude Bash function was exported to child shells'
 pass
 
+# Interactive Pi uses the managed launcher when available, routes work,
+# supports command bypass, and falls back after removal.
+printf '#!/usr/bin/env bash\nprintf "native"\nprintf "<%%s>" "$@"\nexit "${PI_STATUS:-0}"\n' > "$home/native-bin/pi"
+printf '#!/usr/bin/env bash\nprintf "work"\nprintf "<%%s>" "$@"\n' > "$home/native-bin/pi-work"
+printf '#!/usr/bin/env bash\nprintf "helper"\nprintf "<%%s>" "$@"\nexit "${PI_STATUS:-0}"\n' > "$home/.local/share/dotfiles/bin/pi-launch"
+chmod 0755 "$home/native-bin/pi" "$home/native-bin/pi-work" "$home/.local/share/dotfiles/bin/pi-launch"
+set +e
+output="$(HOME="$home" PATH="$home/native-bin:$PATH" TERM=dumb PI_STATUS=37 bash --noprofile --norc -i -c \
+  'source "$HOME/.config/dotfiles/bash/rc.bash"; pi "two words" literal' 2>/dev/null)"
+status=$?
+set -e
+[[ "$status" == 37 && "$output" == 'helper<personal><two words><literal>' ]] ||
+  fail 'interactive Pi did not dispatch through the managed launcher or preserve status'
+output="$(HOME="$home" PATH="$home/native-bin:$PATH" TERM=dumb bash --noprofile --norc -i -c \
+  'source "$HOME/.config/dotfiles/bash/rc.bash"; agent-profile work >/dev/null; pi literal; command pi bypass' 2>/dev/null)"
+[[ "$output" == 'work<literal>native<bypass>' ]] || fail 'Pi work routing or command bypass changed'
+set +e
+output="$(HOME="$home" PATH="$home/native-bin:$PATH" TERM=dumb bash --noprofile --norc -i -c \
+  'source "$HOME/.config/dotfiles/bash/rc.bash"; DOTFILES_AGENT_PROFILE=broken; pi' 2>&1)"
+status=$?
+set -e
+((status == 2)) || fail 'invalid in-memory agent profile did not stop Pi dispatch'
+assert_contains "$output" 'invalid agent profile: broken'
+rm "$home/.local/share/dotfiles/bin/pi-launch"
+output="$(HOME="$home" PATH="$home/native-bin:$PATH" TERM=dumb bash --noprofile --norc -i -c \
+  'source "$HOME/.config/dotfiles/bash/rc.bash"; pi fallback' 2>/dev/null)"
+[[ "$output" == 'native<fallback>' ]] || fail 'Pi launcher removal did not restore native behavior'
+pass
+
 # Noninteractive and missing-tool startup remain silent and side-effect free.
 : > "$home/trace"
 HOME="$home" PATH=/usr/bin:/bin DOTFILES_BASH_TRACE="$home/trace" bash --noprofile --norc -c \

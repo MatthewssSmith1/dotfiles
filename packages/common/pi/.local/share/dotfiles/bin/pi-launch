@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+
+set -Eeuo pipefail
+
+profile="${1:-}"
+shift || true
+arguments=("$@")
+case "$profile" in
+  work|personal) ;;
+  *) printf 'pi-launch: expected profile work or personal\n' >&2; exit 2 ;;
+esac
+
+config_root="$HOME/.config/dotfiles/pi"
+settings="$config_root/$profile/settings.json"
+keybindings="$config_root/common/keybindings.json"
+mcp="$config_root/common/mcp.json"
+prompts="$config_root/common/prompts"
+agents="$config_root/$profile/agents"
+
+[[ -f "$settings" ]] || { printf 'pi-launch: managed profile settings absent: %s\n' "$settings" >&2; exit 1; }
+[[ -f "$keybindings" ]] || { printf 'pi-launch: managed keybindings absent: %s\n' "$keybindings" >&2; exit 1; }
+[[ -f "$mcp" ]] || { printf 'pi-launch: managed mcp config absent: %s\n' "$mcp" >&2; exit 1; }
+[[ -d "$prompts" ]] || { printf 'pi-launch: managed prompts directory absent: %s\n' "$prompts" >&2; exit 1; }
+[[ -d "$agents" ]] || { printf 'pi-launch: managed agents directory absent: %s\n' "$agents" >&2; exit 1; }
+if [[ "$profile" == work ]]; then
+  models="$config_root/work/models.json"
+  [[ -f "$models" ]] || { printf 'pi-launch: managed models config absent: %s\n' "$models" >&2; exit 1; }
+fi
+
+# Claude maps an inherited key to its gateway token and drops TFY_API_KEY.
+# Recover it only for work delegation from the managed TrueFoundry overlay.
+if [[ "$profile" == work && -z "${TFY_API_KEY:-}" &&
+      ${DOTFILES_CLAUDE_PROFILE:-} == work && ${DOTFILES_LAUNCH_PROFILE:-} == work &&
+      ${ANTHROPIC_BASE_URL:-} == https://tfy.promptlens.trilogy.com ]]; then
+  export TFY_API_KEY="${ANTHROPIC_AUTH_TOKEN:-}"
+fi
+unset ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL DOTFILES_CLAUDE_PROFILE
+
+# The work key comes from the environment or the host-owned truefoundry bundle.
+if [[ "$profile" == work && -z "${TFY_API_KEY:-}" ]]; then
+  [[ -z "${DOTFILES_TFY_BUNDLE_LOADED:-}" ]] ||
+    { printf 'pi-launch: truefoundry bundle does not set TFY_API_KEY\n' >&2; exit 1; }
+  secret="$(type -P dotfiles-secret || true)"
+  [[ -n "$secret" ]] ||
+    { printf 'pi-launch: TFY_API_KEY is unset and dotfiles-secret is unavailable\n' >&2; exit 1; }
+  export DOTFILES_TFY_BUNDLE_LOADED=1
+  exec "$secret" exec-env truefoundry -- "$0" work "${arguments[@]}"
+fi
+unset DOTFILES_TFY_BUNDLE_LOADED
+[[ "$profile" != personal ]] || unset TFY_API_KEY
+
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/pi/$profile"
+if [[ -L "$state_dir" || ( -e "$state_dir" && ! -d "$state_dir" ) ]]; then
+  printf 'pi-launch: profile state path is not a directory: %s\n' "$state_dir" >&2
+  exit 1
+fi
+mkdir -p "$state_dir"
+chmod 0700 "$state_dir"
+
+sync_link() {
+  local source="$1" target="$2"
+  if [[ -L "$target" ]]; then
+    if [[ "$(readlink -- "$target")" == "$source" ]]; then
+      return 0
+    fi
+    ln -sfn -- "$source" "$target"
+  elif [[ -e "$target" ]]; then
+    printf 'pi-launch: refusing to overwrite unmanaged path: %s\n' "$target" >&2
+    exit 1
+  else
+    ln -s -- "$source" "$target"
+  fi
+}
+
+sync_link "$settings" "$state_dir/settings.json"
+sync_link "$keybindings" "$state_dir/keybindings.json"
+sync_link "$mcp" "$state_dir/mcp.json"
+sync_link "$prompts" "$state_dir/prompts"
+sync_link "$agents" "$state_dir/agents"
+if [[ "$profile" == work ]]; then
+  sync_link "$models" "$state_dir/models.json"
+elif [[ -L "$state_dir/models.json" ]]; then
+  rm -f "$state_dir/models.json"
+fi
+if [[ -e "$HOME/.agents/AGENTS.md" ]]; then
+  sync_link "$HOME/.agents/AGENTS.md" "$state_dir/AGENTS.md"
+fi
+if [[ -d "$HOME/.agents/skills" ]]; then
+  sync_link "$HOME/.agents/skills" "$state_dir/skills"
+fi
+
+export PI_CODING_AGENT_DIR="$state_dir"
+export DOTFILES_LAUNCH_PROFILE="$profile"
+
+IFS=: read -r -a path_entries <<< "${PATH:-}"
+for directory in "${path_entries[@]}"; do
+  [[ -n "$directory" ]] || directory=.
+  candidate="$directory/pi"
+  [[ -f "$candidate" && -x "$candidate" ]] || continue
+  exec "$candidate" "${arguments[@]}"
+done
+
+printf 'pi-launch: no pi executable found on PATH\n' >&2
+exit 127
