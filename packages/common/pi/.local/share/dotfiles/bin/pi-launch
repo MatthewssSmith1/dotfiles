@@ -35,6 +35,10 @@ if [[ "$profile" == work && -z "${TFY_API_KEY:-}" &&
   export TFY_API_KEY="${ANTHROPIC_AUTH_TOKEN:-}"
 fi
 unset ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL DOTFILES_CLAUDE_PROFILE
+# Scrub ambient provider API keys so profiles stay within their intended backend.
+unset OPENAI_API_KEY ANTHROPIC_API_KEY GEMINI_API_KEY GOOGLE_API_KEY \
+  XAI_API_KEY OPENROUTER_API_KEY MISTRAL_API_KEY GROQ_API_KEY \
+  DEEPSEEK_API_KEY CEREBRAS_API_KEY AZURE_OPENAI_API_KEY
 
 # The work key comes from the environment or the host-owned truefoundry bundle.
 if [[ "$profile" == work && -z "${TFY_API_KEY:-}" ]]; then
@@ -49,20 +53,37 @@ fi
 unset DOTFILES_TFY_BUNDLE_LOADED
 [[ "$profile" != personal ]] || unset TFY_API_KEY
 
-state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/pi/$profile"
-if [[ -L "$state_dir" || ( -e "$state_dir" && ! -d "$state_dir" ) ]]; then
-  printf 'pi-launch: profile state path is not a directory: %s\n' "$state_dir" >&2
-  exit 1
-fi
-mkdir -p "$state_dir"
+state_base="${XDG_STATE_HOME:-$HOME/.local/state}"
+[[ "$state_base" == /* ]] || { printf 'pi-launch: XDG_STATE_HOME must be an absolute path: %s\n' "$state_base" >&2; exit 1; }
+state_dir="$state_base/dotfiles/pi/$profile"
+for dir in "$state_base/dotfiles" "$state_base/dotfiles/pi" "$state_dir"; do
+  if [[ -L "$dir" || ( -e "$dir" && ! -d "$dir" ) ]]; then
+    printf 'pi-launch: profile state path is not a directory: %s\n' "$dir" >&2
+    exit 1
+  fi
+done
+mkdir -p "$state_base/dotfiles/pi"
+mkdir -m 0700 -p "$state_dir"
 chmod 0700 "$state_dir"
 
+is_managed_link_target() {
+  case "$1" in
+    "$config_root/"*|"$HOME/.agents/"*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 sync_link() {
-  local source="$1" target="$2"
+  local source="$1" target="$2" current
   if [[ -L "$target" ]]; then
-    if [[ "$(readlink -- "$target")" == "$source" ]]; then
+    current="$(readlink -- "$target")"
+    if [[ "$current" == "$source" ]]; then
       return 0
     fi
+    is_managed_link_target "$current" || {
+      printf 'pi-launch: refusing to overwrite unmanaged path: %s\n' "$target" >&2
+      exit 1
+    }
     ln -sfn -- "$source" "$target"
   elif [[ -e "$target" ]]; then
     printf 'pi-launch: refusing to overwrite unmanaged path: %s\n' "$target" >&2
@@ -72,15 +93,45 @@ sync_link() {
   fi
 }
 
-sync_link "$settings" "$state_dir/settings.json"
+# Pi writes runtime fields (e.g. lastChangelogVersion, interactive toggles) into
+# settings.json. Keep a regular file in state_dir and merge managed keys on launch
+# so tracked dotfiles are never dirtied and Pi's atomic writes never break relaunch.
+sync_settings() {
+  local source="$1" target="$2" current tmp
+  if [[ -L "$target" ]]; then
+    current="$(readlink -- "$target")"
+    is_managed_link_target "$current" || {
+      printf 'pi-launch: refusing to overwrite unmanaged path: %s\n' "$target" >&2
+      exit 1
+    }
+    rm -f -- "$target"
+  elif [[ -e "$target" && ! -f "$target" ]]; then
+    printf 'pi-launch: refusing to overwrite unmanaged path: %s\n' "$target" >&2
+    exit 1
+  fi
+  tmp="$(mktemp "$state_dir/.settings.json.XXXXXX")"
+  chmod 0600 "$tmp"
+  if [[ -f "$target" ]]; then
+    if ! jq -s '.[0] * .[1]' "$target" "$source" > "$tmp"; then
+      rm -f -- "$tmp"
+      printf 'pi-launch: existing profile settings.json is invalid JSON: %s\n' "$target" >&2
+      exit 1
+    fi
+  else
+    cp -- "$source" "$tmp"
+  fi
+  mv -f -- "$tmp" "$target"
+}
+
+sync_settings "$settings" "$state_dir/settings.json"
 sync_link "$keybindings" "$state_dir/keybindings.json"
 sync_link "$mcp" "$state_dir/mcp.json"
 sync_link "$prompts" "$state_dir/prompts"
 sync_link "$agents" "$state_dir/agents"
 if [[ "$profile" == work ]]; then
   sync_link "$models" "$state_dir/models.json"
-elif [[ -L "$state_dir/models.json" ]]; then
-  rm -f "$state_dir/models.json"
+elif [[ -L "$state_dir/models.json" ]] && is_managed_link_target "$(readlink -- "$state_dir/models.json")"; then
+  rm -f -- "$state_dir/models.json"
 fi
 if [[ -e "$HOME/.agents/AGENTS.md" ]]; then
   sync_link "$HOME/.agents/AGENTS.md" "$state_dir/AGENTS.md"

@@ -25,7 +25,7 @@ claude-personal|claude-work   -> claude-dotfiles <profile> -> native claude
 command claude                -> native bypass from interactive Bash
 ```
 
-`agent-profile` selects personal or work for both `claude` and `opencode`; see [OpenCode](opencode.md#profiles-and-launching). Personal falls back to native Claude when the launcher is absent. The Bash function is not exported. `claude-dotfiles` requires `personal` or `work` first, preserves the remaining arguments and exit status, requires a native executable, and rejects caller `--settings` options before `--`; use the native bypass for an alternative settings file. Dotfiles does not install or require Claude during deployment.
+`agent-profile` selects personal or work for `claude`, `opencode`, and `pi`; see [OpenCode](opencode.md#profiles-and-launching) and [Pi](pi.md#profiles-and-launching). Personal falls back to native Claude when the launcher is absent. The Bash function is not exported. `claude-dotfiles` requires `personal` or `work` first, preserves the remaining arguments and exit status, requires a native executable, and rejects caller `--settings` options before `--`; use the native bypass for an alternative settings file. Dotfiles does not install or require Claude during deployment.
 
 ### Work: TrueFoundry
 

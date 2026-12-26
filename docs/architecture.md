@@ -8,13 +8,13 @@ Configuration separates pinned upstream baselines, Ubuntu portability adapters, 
 
 ## Areas
 
-The manifest defines seven default-ready areas: Git, tools, Bash, Neovim, agents, Herdr, and desktop. OpenCode is an explicit optional area. Every area uses the lean engine. Desktop is native Omarchy ownership and validation-only on Ubuntu. Default removal combines package-only derivation with recorded ownership.
+The manifest defines seven default-ready areas: Git, tools, Bash, Neovim, agents, Herdr, and desktop. OpenCode and Pi are explicit optional areas. Every area uses the lean engine. Desktop is native Omarchy ownership and validation-only on Ubuntu. Default removal combines package-only derivation with recorded ownership.
 
 ## Ownership
 
 Tracked payloads deploy as explicit qualified packages beneath `packages/`. Host-local files remain regular files beneath `~/.config/dotfiles/local/`. Native refresh-managed files remain regular Omarchy-owned files and receive only exact guarded attachments. Ubuntu Bash likewise keeps `.bashrc` host-owned and attaches one exact source block.
 
-The optional OpenCode area owns a shared base, parallel named overlays, and launchers. Its selected variant is untracked host-local data, independent of the host profile.
+The optional OpenCode and Pi areas own parallel named overlays and launchers. Their active profile selection is untracked host-local data, independent of the host profile.
 
 `dotfiles.sh` is user-scoped and never changes the login shell. `apply nvim` provisions the personal editor and its dependencies; `check` stays read-only and local, and removal preserves tools and runtime data. Windows Terminal remains a separate Windows-host concern.
 

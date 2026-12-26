@@ -69,7 +69,7 @@
           "name": "GPT-6.2 Sol",
           "reasoning": true,
           "input": ["text", "image"],
-          "contextWindow": 1050000,
+          "contextWindow": 922000,
           "maxTokens": 128000
         },
         {
@@ -77,7 +77,7 @@
           "name": "GPT-6.3 Astra",
           "reasoning": true,
           "input": ["text", "image"],
-          "contextWindow": 1050000,
+          "contextWindow": 922000,
           "maxTokens": 128000
         }
       ]

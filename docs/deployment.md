@@ -74,6 +74,7 @@ exception](environments/omarchy.md#windows-vm-launcher).
 | Personal Neovim startup                | Normal LazyVim dependency management may fetch  |
 | Herdr runtime manifest refresh         | Explicitly allowed for agent detection           |
 | OpenCode personal startup              | May fetch its pinned npm plugin when uncached    |
+| Pi profile startup                     | May fetch declared npm packages when uncached    |
 | `scripts/upstream sync <tag>`          | Explicitly allowed for pinned source refresh     |
 | Manual distro/mise installation for other areas | Outside dotfiles                      |
 

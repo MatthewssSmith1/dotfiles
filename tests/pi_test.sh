@@ -28,6 +28,7 @@ else
 fi
 [[ ! -v DOTFILES_TFY_BUNDLE_LOADED ]] || exit 96
 [[ ! -v ANTHROPIC_AUTH_TOKEN && ! -v ANTHROPIC_BASE_URL && ! -v DOTFILES_CLAUDE_PROFILE ]] || exit 95
+[[ ! -v OPENAI_API_KEY && ! -v ANTHROPIC_API_KEY && ! -v GEMINI_API_KEY ]] || exit 94
 printf '%s\n' "$PI_CODING_AGENT_DIR"
 printf '<%s>\n' "$@"
 exit "${FAKE_PI_STATUS:-0}"
@@ -64,7 +65,7 @@ jq -e '
   (.extensions | index("-builtin:mcp") != null)
 ' "$personal_settings" >/dev/null || fail 'personal Pi profile boundaries drifted'
 jq -e '
-  .enabledModels == ["truefoundry-gateway/*"] and
+  .enabledModels == ["truefoundry-gateway/**"] and
   (.extensions | index("-builtin:mcp") != null)
 ' "$work_settings" >/dev/null || fail 'work Pi profile boundaries drifted'
 jq -e '
@@ -128,7 +129,8 @@ expect_success "$home" "$ubuntu" "$DOTFILES" apply pi
 launcher_path="$home/.local/bin:/usr/bin:/bin"
 
 set +e
-output="$(HOME="$home" TFY_API_KEY=leaked PATH="$launcher_path" FAKE_PI_STATUS=37 \
+output="$(HOME="$home" TFY_API_KEY=leaked OPENAI_API_KEY=leaked ANTHROPIC_API_KEY=leaked GEMINI_API_KEY=leaked \
+  PATH="$launcher_path" FAKE_PI_STATUS=37 \
   "$home/.local/bin/pi-personal" 'two words' '' -- '*' 2>&1)"
 status=$?
 set -e
@@ -137,27 +139,46 @@ personal_state="$home/.local/state/dotfiles/pi/personal"
 [[ "$output" == "$personal_state"$'\n<two words>\n<>\n<-->\n<*>' ]] ||
   fail "pi-personal changed state dir or arguments: $output"
 [[ "$(stat -c %a "$personal_state")" == 700 ]] || fail 'personal state dir is not 0700'
-for name in settings.json keybindings.json mcp.json prompts agents AGENTS.md skills; do
+[[ -f "$personal_state/settings.json" && ! -L "$personal_state/settings.json" ]] ||
+  fail 'personal settings.json should be a regular merged file'
+for name in keybindings.json mcp.json prompts agents AGENTS.md skills; do
   [[ -L "$personal_state/$name" ]] || fail "personal state dir missing link: $name"
 done
 [[ ! -e "$personal_state/models.json" ]] || fail 'personal state dir linked models.json'
 
+# Runtime writes to settings.json survive relaunch while managed keys re-apply.
+jq '.lastChangelogVersion = "9.9.9" | .theme = "custom"' "$personal_state/settings.json" > "$personal_state/settings.json.tmp"
+mv -f "$personal_state/settings.json.tmp" "$personal_state/settings.json"
+HOME="$home" PATH="$launcher_path" "$home/.local/bin/pi-personal" >/dev/null
+jq -e '.lastChangelogVersion == "9.9.9" and .theme == "system"' "$personal_state/settings.json" >/dev/null ||
+  fail 'settings.json merge lost runtime state or failed to re-apply managed keys'
+
 output="$(HOME="$home" TFY_API_KEY=fixture-work-key EXPECTED_TFY_API_KEY=fixture-work-key \
+  OPENAI_API_KEY=leaked ANTHROPIC_API_KEY=leaked GEMINI_API_KEY=leaked \
   PATH="$launcher_path" "$home/.local/bin/pi-work" literal)"
 work_state="$home/.local/state/dotfiles/pi/work"
 [[ "$output" == "$work_state"$'\n<literal>' ]] || fail "pi-work changed state dir or arguments: $output"
 [[ "$(stat -c %a "$work_state")" == 700 && -L "$work_state/models.json" ]] ||
   fail 'work state dir is not 0700 or missing models.json'
 
-rm "$personal_state/settings.json"
-printf '{"unmanaged":true}\n' > "$personal_state/settings.json"
+rm "$personal_state/mcp.json"
+printf '{"unmanaged":true}\n' > "$personal_state/mcp.json"
 set +e
 output="$(HOME="$home" PATH="$launcher_path" "$home/.local/bin/pi-personal" 2>&1)"
 status=$?
 set -e
 ((status == 1)) || fail 'conflicting regular file in state dir did not fail'
 assert_contains "$output" 'refusing to overwrite unmanaged path'
-rm "$personal_state/settings.json"
+rm "$personal_state/mcp.json"
+
+ln -s /tmp/foreign-mcp.json "$personal_state/mcp.json"
+set +e
+output="$(HOME="$home" PATH="$launcher_path" "$home/.local/bin/pi-personal" 2>&1)"
+status=$?
+set -e
+((status == 1)) || fail 'unmanaged symlink in state dir did not fail'
+assert_contains "$output" 'refusing to overwrite unmanaged path'
+rm "$personal_state/mcp.json"
 
 set +e
 output="$(HOME="$home" PATH=/usr/bin:/bin /bin/bash "$home/.local/share/dotfiles/bin/pi-launch" personal 2>&1)"
@@ -182,16 +203,17 @@ output="$(env -u TFY_API_KEY HOME="$home" PATH="$launcher_path" \
 assert_contains "$output" '<nested>'
 
 secret_bin="$TEST_ROOT/secret-bin"
-mkdir -p "$secret_bin/bundle" "$secret_bin/empty" "$secret_bin/missing"
+mkdir -p "$secret_bin/bundle" "$secret_bin/empty" "$secret_bin/missing" "$secret_bin/forbid"
 printf '#!/usr/bin/env bash\n[[ "$1 $2 $3" == "exec-env truefoundry --" ]] || exit 9\nshift 3\nTFY_API_KEY=bundle-key exec "$@"\n' > "$secret_bin/bundle/dotfiles-secret"
 printf '#!/usr/bin/env bash\nshift 3\nexec "$@"\n' > "$secret_bin/empty/dotfiles-secret"
-chmod 0755 "$secret_bin/bundle/dotfiles-secret" "$secret_bin/empty/dotfiles-secret"
+printf '#!/usr/bin/env bash\nexit 99\n' > "$secret_bin/forbid/dotfiles-secret"
+chmod 0755 "$secret_bin/bundle/dotfiles-secret" "$secret_bin/empty/dotfiles-secret" "$secret_bin/forbid/dotfiles-secret"
 
 output="$(env -u TFY_API_KEY HOME="$home" PATH="$home/.local/bin:$secret_bin/bundle:/usr/bin:/bin" \
   EXPECTED_TFY_API_KEY=bundle-key "$home/.local/bin/pi-work" 'two words')"
 assert_contains "$output" '<two words>'
 
-output="$(env -u TFY_API_KEY HOME="$home" PATH="$home/.local/bin:$secret_bin/empty:/usr/bin:/bin" \
+output="$(env -u TFY_API_KEY HOME="$home" PATH="$home/.local/bin:$secret_bin/forbid:/usr/bin:/bin" \
   "$home/.local/bin/pi-personal" literal)"
 assert_contains "$output" '<literal>'
 

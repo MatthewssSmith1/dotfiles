@@ -33,16 +33,16 @@ Each profile runs with an isolated `PI_CODING_AGENT_DIR`:
 - Personal: `${XDG_STATE_HOME:-~/.local/state}/dotfiles/pi/personal`
 - Work: `${XDG_STATE_HOME:-~/.local/state}/dotfiles/pi/work`
 
-On launch, `pi-launch` ensures the profile state directory exists with mode `0700` and symlinks managed config (`settings.json`, `keybindings.json`, `mcp.json`, `prompts`, `agents`, plus `models.json` for `work`) and shared agent bridges (`~/.agents/AGENTS.md` and `~/.agents/skills`, when present). Unmanaged conflicting files in the state directory are refused rather than overwritten. Sessions, `auth.json`, and installed npm packages stay local to each profile state directory.
+On launch, `pi-launch` ensures the profile state directory exists with mode `0700`, merges managed `settings.json` keys into the profile's regular `settings.json` (preserving Pi's runtime keys without touching tracked dotfiles), symlinks managed read-only config (`keybindings.json`, `mcp.json`, `prompts`, `agents`, plus `models.json` for `work`) and shared agent bridges (`~/.agents/AGENTS.md` and `~/.agents/skills`, when present), and scrubs ambient provider API keys (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, etc.) from the launched environment. Unmanaged conflicting files or symlinks in the state directory are refused rather than overwritten. Sessions, `auth.json`, and installed npm packages stay local to each profile state directory.
 
 ### Personal profile
 
-- Restricts models to `openai-codex/*` and unsets `TFY_API_KEY`.
+- Scopes model cycling to `openai-codex/*` and unsets `TFY_API_KEY` and ambient provider keys.
 - Uses ChatGPT Codex subscription OAuth via `/login openai-codex` inside `pi-personal`.
 
 ### Work profile
 
-- Restricts models to `truefoundry-gateway/*` via `models.json` (`https://tfy.promptlens.trilogy.com`, `api: "openai-completions"`, `apiKey: "$TFY_API_KEY"`).
+- Scopes model cycling to `truefoundry-gateway/**` via `models.json` (`https://tfy.promptlens.trilogy.com`, `api: "openai-completions"`, `apiKey: "$TFY_API_KEY"`).
 - Declares the reviewed TrueFoundry catalog (`claude-group/*` with `compat.cacheControlFormat: "anthropic"`, `gemini-group/*`, and `openai-group/*`).
 - Loads `TFY_API_KEY` from the caller environment, from Claude work delegation (`ANTHROPIC_AUTH_TOKEN` when invoked from the managed TrueFoundry Claude overlay), or once via `dotfiles-secret exec-env truefoundry`; fails closed otherwise. See [Secrets](secrets.md).
 
@@ -50,8 +50,8 @@ On launch, `pi-launch` ensures the profile state directory exists with mode `070
 
 Both profiles disable `builtin:mcp` (`-builtin:mcp`) and declare five packages in `settings.json`:
 
-- `npm:pi-mcp-adapter` — lazy MCP server lifecycle and OS keychain OAuth (configured via `mcp.json` with PostHog at `https://mcp.posthog.com/mcp`)
-- `npm:pi-subagents` — specialist subagents (`explore`, `general`, `posthog`, plus read-only `review` on `work`)
+- `npm:pi-mcp-adapter` — lazy MCP server lifecycle and OS keychain OAuth (configured via `mcp.json` with PostHog at `https://mcp.posthog.com/mcp`; available to the profile)
+- `npm:pi-subagents` — specialist subagents (`explore`, `general`, `posthog`, plus `review` on `work`, which is prompt-instructed to stay read-only)
 - `npm:pi-web-access` — web search and fetch (reuses `openai-codex` OAuth on `personal`)
 - `npm:@juicesharp/rpiv-todo` — live TUI todo overlay
 - `npm:@juicesharp/rpiv-ask-user-question` — structured interactive questionnaire tool

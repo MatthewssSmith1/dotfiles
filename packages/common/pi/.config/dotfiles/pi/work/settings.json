@@ -5,7 +5,7 @@
   "defaultProvider": "truefoundry-gateway",
   "defaultModel": "openai-group/gpt-6.3-astra",
   "defaultThinkingLevel": "medium",
-  "enabledModels": ["truefoundry-gateway/*"],
+  "enabledModels": ["truefoundry-gateway/**"],
   "extensions": ["-builtin:mcp"],
   "packages": [
     "npm:pi-mcp-adapter",
