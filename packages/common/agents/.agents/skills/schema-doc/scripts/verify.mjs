@@ -1,6 +1,7 @@
-import { readdirSync, readFileSync, statSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { isMain, validateData } from "./validate.mjs"
+import { loadViews } from "./views.mjs"
 
 const decode = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&")
 const textOf = (html) => decode(html.replace(/<[^>]+>/g, "")).trim()
@@ -13,7 +14,7 @@ function flattenNodes(nodes, out = []) {
 	return out
 }
 
-export function verifySite({ schema, editorial, diff = null, proposals = null, lifecycles = null, decisions = null, examples = null, siteDir }) {
+export function verifySite({ schema, editorial, diff = null, proposals = null, lifecycles = null, decisions = null, examples = null, siteDir, view = null }) {
 	const failures = []
 	const results = []
 	const check = (name, problems) => {
@@ -67,6 +68,8 @@ export function verifySite({ schema, editorial, diff = null, proposals = null, l
 	}
 	const liveTableIds = new Set(schema.tables.map((t) => t.id))
 	const expectedTableIds = new Set([...liveTableIds, ...removedTables.keys()])
+	// Lifecycles and cards may name tables the view hides
+	const isKnown = (id) => expectedTableIds.has(id) || Boolean(view?.columnsOf.has(id))
 
 	// 2. 100% live (+ removed diff) tables and columns present with non-empty explanations
 	{
@@ -143,7 +146,7 @@ export function verifySite({ schema, editorial, diff = null, proposals = null, l
 			for (const flow of lifecycles.flows) {
 				for (const [si, step] of flow.steps.entries()) {
 					for (const id of [...(step.writes ?? []), ...(step.reads ?? [])]) {
-						if (!expectedTableIds.has(id)) problems.push(`lifecycles ${flow.id} step ${si + 1} references unknown table ${id}`)
+						if (!isKnown(id)) problems.push(`lifecycles ${flow.id} step ${si + 1} references unknown table ${id}`)
 					}
 				}
 			}
@@ -180,7 +183,7 @@ export function verifySite({ schema, editorial, diff = null, proposals = null, l
 					seen.add(id)
 				}
 				for (const id of item.tables ?? []) {
-					if (!expectedTableIds.has(id)) problems.push(`${kind} ${item.id} references unknown table ${id}`)
+					if (!isKnown(id)) problems.push(`${kind} ${item.id} references unknown table ${id}`)
 				}
 			}
 		}
@@ -194,11 +197,11 @@ export function verifySite({ schema, editorial, diff = null, proposals = null, l
 			for (const [si, { rows }] of e.steps.entries()) {
 				if (!rows) continue
 				const t = schema.tables.find((x) => x.id === rows.table) ?? removedTables.get(rows.table)
-				if (!t) {
+				if (!t && !isKnown(rows.table)) {
 					problems.push(`example ${e.id} step ${si + 1} references unknown table ${rows.table}`)
 					continue
 				}
-				const cols = new Set([...t.columns, ...(diffTableMap.get(t.id)?.columns ?? [])].map((c) => c.name))
+				const cols = new Set([...(t?.columns ?? []), ...(diffTableMap.get(rows.table)?.columns ?? [])].map((c) => c.name).concat([...(view?.columnsOf.get(rows.table) ?? [])]))
 				for (const col of new Set(rows.values.flatMap(Object.keys))) {
 					if (!cols.has(col)) problems.push(`example ${e.id} step ${si + 1} has unknown column ${rows.table}.${col}`)
 				}
@@ -224,12 +227,13 @@ export function verifySite({ schema, editorial, diff = null, proposals = null, l
 		for (const t of schema.tables) {
 			const body = articles.get(t.id) ?? ""
 			for (const fk of t.foreignKeys) {
-				if (!expectedTableIds.has(fk.target)) continue
+				const hiddenHref = expectedTableIds.has(fk.target) ? null : view?.elsewhere.get(fk.target)
+				if (!expectedTableIds.has(fk.target) && !hiddenHref) continue
 				for (const col of fk.columns) {
 					fkCount++
 					const escId = `${t.id}:${col}`.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 					const row = body.match(new RegExp(`<tr id="${escId}"[\\s\\S]*?</tr>`))?.[0] ?? ""
-					if (!row.includes(`href="#${fk.target}"`)) problems.push(`${t.id}.${col} lacks FK link to #${fk.target}`)
+					if (!row.includes(`href="${hiddenHref ?? `#${fk.target}`}"`)) problems.push(`${t.id}.${col} lacks FK link to ${hiddenHref ?? `#${fk.target}`}`)
 				}
 			}
 		}
@@ -293,6 +297,7 @@ export function verifySite({ schema, editorial, diff = null, proposals = null, l
 	{
 		const problems = []
 		const files = readdirSync(siteDir)
+		const archives = new Set(view?.menu.filter((v) => !v.id).map((v) => v.href))
 		const pages = [["index.html", index], ...(lcHtml ? [["lifecycles.html", lcHtml]] : []), ...cardPages.map((p) => [p.file, p.html])]
 		for (const [name, html] of pages) {
 			if (!html.startsWith("<!doctype html>")) problems.push(`${name} does not start with <!doctype html>`)
@@ -306,11 +311,14 @@ export function verifySite({ schema, editorial, diff = null, proposals = null, l
 				}
 			}
 			// Projects can write custom pages after rendering. Check their nav links above, not their files.
-			const assets = html.replace(pageNav, (nav) => nav.replace(/<a href="([^"]+)">/g, (tag, href) =>
-				extraHrefs.has(decode(href)) ? "<a>" : tag
+			const assets = html.replace(pageNav, (nav) => nav.replace(/<a href="([^"]+)"/g, (tag, href) =>
+				extraHrefs.has(decode(href)) ? "<a" : tag
 			))
 			for (const m of assets.matchAll(/(?:href|src)="([^"#][^"]*)"/g)) {
-				const ref = m[1]
+				const ref = decode(m[1])
+				if (archives.has(ref) && /^https?:/.test(ref)) continue
+				// verifyViews checks links between views
+				if (view && ref.startsWith("../")) continue
 				if (/^(https?:|data:|mailto:)/.test(ref)) {
 					if (!ref.startsWith("data:")) problems.push(`${name}: external reference ${ref}`)
 					continue
@@ -320,7 +328,7 @@ export function verifySite({ schema, editorial, diff = null, proposals = null, l
 				if (!files.includes(file)) problems.push(`${name}: broken local reference ${ref}`)
 			}
 		}
-		const css = readFileSync(join(siteDir, "styles.css"), "utf8")
+		const css = view ? "" : readFileSync(join(siteDir, "styles.css"), "utf8")
 		for (const m of css.matchAll(/url\("?([^")]+)"?\)/g)) {
 			const ref = m[1]
 			if (!ref.startsWith("data:") && !files.includes(ref.replace(/^\.\//, ""))) {
@@ -335,11 +343,72 @@ export function verifySite({ schema, editorial, diff = null, proposals = null, l
 	return { ok: failures.length === 0, results, failures }
 }
 
+/** Every view on its own, then the links and assets they share. */
+export function verifyViews({ views, defaultView, menu }, siteDir) {
+	const results = []
+	const failures = []
+	for (const { view, ...inputs } of views) {
+		const dir = join(siteDir, view.id)
+		if (!existsSync(join(dir, "index.html"))) {
+			failures.push(`  ${view.id}: not rendered`)
+			continue
+		}
+		const r = verifySite({ ...inputs, view, siteDir: dir })
+		results.push(`${view.title} (${view.id}/)`, ...r.results.map((l) => `  ${l}`))
+		failures.push(...r.failures.map((f) => `  ${view.id} ·${f}`))
+	}
+
+	const problems = []
+	const pages = new Map()
+	const idsOf = (path) => {
+		if (!pages.has(path)) pages.set(path, new Set([...readFileSync(path, "utf8").matchAll(/\sid="([^"]+)"/g)].map((m) => decode(m[1]))))
+		return pages.get(path)
+	}
+	let links = 0
+	for (const { view } of views) {
+		const dir = join(siteDir, view.id)
+		if (!existsSync(dir)) continue
+		for (const file of readdirSync(dir).filter((f) => f.endsWith(".html"))) {
+			const seen = new Set()
+			for (const m of readFileSync(join(dir, file), "utf8").matchAll(/(?:href|src)="(\.\.\/[^"]*)"/g)) {
+				const ref = decode(m[1])
+				links++
+				if (seen.has(ref)) continue
+				seen.add(ref)
+				const [path, hash] = ref.split("#")
+				const target = join(dir, path)
+				if (!existsSync(target)) problems.push(`${view.id}/${file}: ${ref} leads to no file`)
+				else if (hash && !idsOf(target).has(decodeURIComponent(hash))) problems.push(`${view.id}/${file}: ${ref} leads to no such ID`)
+			}
+			if (file === "index.html") for (const { href } of menu) if (!seen.has(href) && href.startsWith("../")) problems.push(`${view.id}/${file}: switcher lacks ${href}`)
+		}
+	}
+	const root = join(siteDir, "index.html")
+	if (!existsSync(root) || !readFileSync(root, "utf8").includes(`./${defaultView}/index.html`)) problems.push(`index.html doesn't open ${defaultView}`)
+	const css = join(siteDir, "styles.css")
+	if (existsSync(css)) {
+		for (const m of readFileSync(css, "utf8").matchAll(/url\("?([^")]+)"?\)/g)) {
+			if (!m[1].startsWith("data:") && !existsSync(join(siteDir, m[1]))) problems.push(`styles.css: broken url(${m[1]})`)
+		}
+	}
+	const known = new Set(views.map((v) => v.view.id))
+	for (const entry of existsSync(siteDir) ? readdirSync(siteDir, { withFileTypes: true }) : []) {
+		const page = join(siteDir, entry.name, "index.html")
+		if (entry.isDirectory() && !known.has(entry.name) && existsSync(page) && /<html[^>]* data-view="/.test(readFileSync(page, "utf8"))) {
+			problems.push(`${entry.name}/ is left over from a view the manifest no longer has; delete it`)
+		}
+	}
+	results.push(`${problems.length ? "FAIL" : "ok  "} ${links} links between ${views.length} views resolve${problems.length ? `: ${problems.length} problem(s)` : ""}`)
+	failures.push(...problems.slice(0, 25).map((p) => `  views: ${p}`))
+	return { ok: failures.length === 0, results, failures }
+}
+
 function parseArgs(argv) {
-	const opts = { schema: null, editorial: null, diff: null, proposals: [], lifecycles: null, decisions: null, examples: null, site: null }
+	const opts = { views: null, schema: null, editorial: null, diff: null, proposals: [], lifecycles: null, decisions: null, examples: null, site: null }
 	for (let i = 0; i < argv.length; i++) {
 		const a = argv[i]
-		if (a === "--schema") opts.schema = argv[++i]
+		if (a === "--views") opts.views = argv[++i]
+		else if (a === "--schema") opts.schema = argv[++i]
 		else if (a === "--editorial") opts.editorial = argv[++i]
 		else if (a === "--diff") opts.diff = argv[++i]
 		else if (a === "--proposals") opts.proposals.push(argv[++i])
@@ -349,19 +418,37 @@ function parseArgs(argv) {
 		else if (a === "--site") opts.site = argv[++i]
 		else if (a === "-h" || a === "--help") {
 			console.log(
-				"Usage: node verify.mjs --schema <schema.json> --editorial <editorial.json> [--diff <diff.json>] [--proposals <proposals.json> ...] [--lifecycles <lifecycles.json>] [--decisions <decisions.json>] [--examples <examples.json>] --site <site-dir>"
+				"Usage: node verify.mjs --schema <schema.json> --editorial <editorial.json> [--diff <diff.json>] [--proposals <proposals.json> ...] [--lifecycles <lifecycles.json>] [--decisions <decisions.json>] [--examples <examples.json>] --site <site-dir>\n       node verify.mjs --views <views.json> --site <site-dir>"
 			)
 			process.exit(0)
 		} else {
 			throw new Error(`Unknown argument: ${a}`)
 		}
 	}
-	if (!opts.schema || !opts.editorial || !opts.site) throw new Error("Required: --schema, --editorial, --site")
+	if (!opts.site || !(opts.views || (opts.schema && opts.editorial))) throw new Error("Required: --schema, --editorial, --site, or --views, --site")
+	if (opts.views && (opts.schema || opts.editorial || opts.diff || opts.proposals.length || opts.lifecycles || opts.decisions || opts.examples)) throw new Error("--views reads every input from its manifest; pass only --views and --site")
 	return opts
 }
 
 if (isMain(import.meta.url)) {
 	const opts = parseArgs(process.argv.slice(2))
+	const report = ({ ok, results, failures }) => {
+		console.log(results.join("\n"))
+		if (ok) return
+		console.error(failures.join("\n"))
+		process.exit(1)
+	}
+	if (opts.views) {
+		let site
+		try {
+			site = loadViews(opts.views)
+		} catch (error) {
+			console.error(`FAIL ${error.message}`)
+			process.exit(1)
+		}
+		report(verifyViews(site, resolve(opts.site)))
+		process.exit(0)
+	}
 	const schema = JSON.parse(readFileSync(opts.schema, "utf8"))
 	const editorial = JSON.parse(readFileSync(opts.editorial, "utf8"))
 	const diff = opts.diff ? JSON.parse(readFileSync(opts.diff, "utf8")) : null
@@ -369,10 +456,5 @@ if (isMain(import.meta.url)) {
 	const lifecycles = opts.lifecycles ? JSON.parse(readFileSync(opts.lifecycles, "utf8")) : null
 	const decisions = opts.decisions ? JSON.parse(readFileSync(opts.decisions, "utf8")) : null
 	const examples = opts.examples ? JSON.parse(readFileSync(opts.examples, "utf8")) : null
-	const { ok, results, failures } = verifySite({ schema, editorial, diff, proposals, lifecycles, decisions, examples, siteDir: resolve(opts.site) })
-	console.log(results.join("\n"))
-	if (!ok) {
-		console.error(failures.join("\n"))
-		process.exit(1)
-	}
+	report(verifySite({ schema, editorial, diff, proposals, lifecycles, decisions, examples, siteDir: resolve(opts.site) }))
 }

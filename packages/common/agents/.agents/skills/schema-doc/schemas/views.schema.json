@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "views.schema.json",
+  "title": "ViewsManifest",
+  "description": "A chain of full schema snapshots served as one site. Views are derived: All · current, All · pending, and one per topic. Paths are relative to this file.",
+  "type": "object",
+  "required": ["layers"],
+  "additionalProperties": false,
+  "properties": {
+    "current": {
+      "type": "string",
+      "description": "ID of the layer that is live now. Defaults to the first. Topics at or before it are merged; layers after it are pending."
+    },
+    "layers": {
+      "type": "array",
+      "description": "Oldest first. The first layer's editorial.json is the shared one.",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/layer" }
+    },
+    "archive": {
+      "type": "array",
+      "description": "Finished reviews hosted elsewhere, listed in the switcher.",
+      "items": {
+        "type": "object",
+        "required": ["title", "href"],
+        "additionalProperties": false,
+        "properties": {
+          "title": { "type": "string", "minLength": 1 },
+          "subtitle": { "type": "string", "minLength": 1 },
+          "href": {
+            "type": "string",
+            "description": "An http(s) URL, or a ./path from the site root.",
+            "pattern": "^(https?://|\\./)"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "layer": {
+      "type": "object",
+      "required": ["id", "title", "schema"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Stable slug. A topic's ID is its URL and is stored on its comments.",
+          "pattern": "^[a-z0-9][a-z0-9-]*$"
+        },
+        "title": { "type": "string", "minLength": 1, "description": "Short label for the switcher, chips and tags, such as Topic 3." },
+        "schema": { "type": "string", "minLength": 1, "description": "Full schema.json snapshot with this layer applied." },
+        "renames": { "type": "string", "minLength": 1, "description": "renames.json from the previous layer." },
+        "summary": { "type": "string", "minLength": 1, "description": "Why this layer changes the schema." },
+        "editorial": { "type": "string", "minLength": 1, "description": "Prose. Later layers list only the tables whose prose differs." },
+        "status": {
+          "type": "string",
+          "description": "Marks the layer as a topic with its own view. Shown as merged once current reaches it.",
+          "enum": ["draft", "agreed"]
+        },
+        "decisions": { "type": "string", "minLength": 1 },
+        "examples": { "type": "string", "minLength": 1 },
+        "lifecycles": { "type": "string", "minLength": 1 },
+        "proposals": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+      }
+    }
+  }
+}

@@ -55,14 +55,14 @@
           },
           "links": {
             "type": "array",
-            "description": "Links to custom pages in the site.",
+            "description": "Links to custom pages beside this one, or in another view (../<view>/<page>).",
             "items": {
               "type": "object",
               "required": ["label", "href"],
               "additionalProperties": false,
               "properties": {
                 "label": { "type": "string", "minLength": 1 },
-                "href": { "type": "string", "pattern": "^\\./" }
+                "href": { "type": "string", "pattern": "^\\.\\.?/" }
               }
             }
           }

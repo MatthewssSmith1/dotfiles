@@ -2,6 +2,8 @@
 
 Reference for authoring `editorial.json` (and optional `lifecycles.json`) conforming to [`schemas/editorial.schema.json`](schemas/editorial.schema.json) and [`schemas/lifecycles.schema.json`](schemas/lifecycles.schema.json).
 
+With several layers, [`views.md`](views.md) says how prose is shared and overridden.
+
 ## Chapters and sidecar nesting
 
 - Group tables by domain cohesion (typically 3–10 chapters, 1–4 entity groups per chapter).

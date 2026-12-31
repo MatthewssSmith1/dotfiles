@@ -17,7 +17,7 @@ Build each page beside `<ws>/site/index.html` at its relative `href`. `render.mj
 ## Page shell and comments
 
 - Copy `data-doc-id` and `data-doc-title` from the generated `<html>` onto each page's `<html>` so all pages share one review.
-- Load `./styles.css` and `./app.js` (deferred). Reuse the generated sidebar and footer markup, including `#comments-btn`, `#comments-count`, `#copy-comments`, and `#theme`. Mark the current page active.
+- Load `./styles.css` and `./app.js` (deferred). In a site with [views](views.md), put the page in its view's folder, load both from `../`, and copy `data-view` and `data-view-kind` too. Reuse the generated sidebar and footer markup, including `#comments-btn`, `#comments-count`, `#copy-comments`, and `#theme`. Mark the current page active.
 - Give each commentable element a stable ID and human label. Match the trigger to the target:
 
 ```html

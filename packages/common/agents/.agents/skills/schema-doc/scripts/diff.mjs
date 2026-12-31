@@ -18,7 +18,8 @@ function diffColumns(baseTable, nextTable, colRenames = {}) {
 
 	for (const nextCol of nextTable.columns) {
 		const prevName = colRenames[nextCol.name]
-		const baseCol = prevName ? baseMap.get(prevName) : baseMap.get(nextCol.name)
+		// A name freed by a rename belongs to a new column
+		const baseCol = prevName ? baseMap.get(prevName) : reverseRename.has(nextCol.name) ? undefined : baseMap.get(nextCol.name)
 		if (!baseCol) {
 			diffs.push({ name: nextCol.name, status: "added" })
 			continue
@@ -127,7 +128,7 @@ export function computeDiff(base, next, opts = {}) {
 
 	for (const nextT of next.tables) {
 		const prevId = tableRenames[nextT.id]
-		const baseT = prevId ? baseTables.get(prevId) : baseTables.get(nextT.id)
+		const baseT = prevId ? baseTables.get(prevId) : reverseTableRename.has(nextT.id) ? undefined : baseTables.get(nextT.id)
 		if (!baseT) {
 			tableDiffs.push({ id: nextT.id, status: "added" })
 			continue

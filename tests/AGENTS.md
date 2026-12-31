@@ -20,6 +20,7 @@ Test behavior a user would notice: files written, kept, refused, or restored. Do
 | `dotfiles-secret` helper                            | `tests/contract_test.sh`, `tests/secrets_test.sh`                                                             |
 | Neovim area, packages, or provisioning              | `tests/contract_test.sh`, `tests/nvim_test.sh`, `tests/nvim_provision_test.sh`, `tests/nvim_launcher_test.sh` |
 | Agent area, packages, or skill tooling              | `tests/contract_test.sh`, `tests/agents_test.sh`                                                              |
+| `schema-doc` skill                                  | `tests/contract_test.sh`, `tests/schema_doc_test.sh`, `tests/agents_test.sh`                                  |
 | Herdr area or package                               | `tests/contract_test.sh`, `tests/herdr_test.sh`                                                               |
 | Desktop area or package                             | `tests/contract_test.sh`, `tests/desktop_test.sh`                                                             |
 | Desktop shortcut CLI or default area selection      | `tests/contract_test.sh`, `tests/desktop_sync_test.sh`                                                        |

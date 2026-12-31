@@ -71,6 +71,92 @@
 		})
 	}
 
+	// Views: several page sets of one schema, one folder each, listed under the title
+	const viewId = root.dataset.view
+	const inAllView = root.dataset.viewKind === "all"
+	const viewLinks = new Map($$("[data-view-id]").map((a) => [a.dataset.viewId, a]))
+	const aliases = JSON.parse($("#view-aliases")?.textContent ?? "{}")
+	const CARD = /^(decision|example):(.+)$/
+	/** Rewrite an anchor for another view. In All, card IDs start with their topic's. */
+	const anchorFor = (id, from, to) => {
+		const [, kind, rest] = CARD.exec(id) ?? []
+		const all = (v) => viewLinks.get(v)?.dataset.viewKind === "all"
+		if (!kind || from === to || !viewLinks.has(from) || !viewLinks.has(to) || (all(from) && all(to))) return id
+		if (all(to)) return `${kind}:${from}--${rest}`
+		return rest.startsWith(`${to}--`) ? `${kind}:${rest.slice(to.length + 2)}` : id
+	}
+	/** An anchor as this page knows it: tables and columns may have been renamed since. */
+	const localAnchor = (id, from = viewId) => {
+		const own = anchorFor(id, from, viewId)
+		const [table, ...rest] = own.split(":")
+		if (!viewId || document.getElementById(own)) return own
+		const [, kind, card] = (inAllView && CARD.exec(own)) || []
+		if (kind) return $(`[id^="${kind}:"][id$="--${CSS.escape(card)}"]`)?.id ?? own
+		return aliases[own] ?? (aliases[table] ? [aliases[table], ...rest].join(":") : own)
+	}
+	const linkedElement = () => {
+		const el = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)))
+		return el && el.getClientRects().length ? el : null
+	}
+	const onScreen = (el) => { const { top } = el.getBoundingClientRect(); return top >= 0 && top < innerHeight }
+	// The last followed link whose target has been on screen. Until then the page is still scrolling to it.
+	let reached
+	const settle = () => {
+		if (reached === location.hash) return
+		const el = linkedElement()
+		if (!el || onScreen(el)) reached = location.hash
+	}
+	if (viewId) {
+		document.addEventListener("scroll", settle, { passive: true })
+		for (const type of ["wheel", "touchmove"]) document.addEventListener(type, () => { reached = location.hash }, { passive: true })
+	}
+	/** What's being read: the linked element while it's on screen or being scrolled to, else the last table or card to pass the top. */
+	const readingAnchor = () => {
+		const linked = linkedElement()
+		if (linked && (reached !== location.hash || onScreen(linked))) return linked.id
+		let id = ""
+		for (const el of $$("article.tbl, .rcard, .step")) {
+			if (!el.getClientRects().length) continue
+			if (el.getBoundingClientRect().top > 120) break
+			id = el.id
+		}
+		return id
+	}
+	const viewMenu = $("#view-menu")
+	const viewSwitch = $("#view-switch")
+	if (viewMenu && viewSwitch) {
+		const items = $$("a", viewMenu)
+		viewMenu.addEventListener("beforetoggle", (e) => {
+			if (e.newState !== "open") return
+			const page = location.pathname.split("/").pop() || "index.html"
+			const reading = readingAnchor()
+			for (const [id, a] of viewLinks) {
+				const has = a.dataset.viewPages.split(" ").includes(page)
+				a.href = `../${id}/${has ? page : "index.html"}${has && reading ? `#${encodeURIComponent(anchorFor(reading, viewId, id))}` : ""}`
+			}
+		})
+		viewMenu.addEventListener("toggle", (e) => {
+			if (e.newState !== "open") return
+			const r = viewSwitch.getBoundingClientRect()
+			const beside = root.classList.contains("side-collapsed") && !isMobile()
+			const top = beside ? r.top : r.bottom + 6
+			viewMenu.style.left = `${Math.max(8, Math.min(beside ? r.right + 10 : r.left, innerWidth - viewMenu.offsetWidth - 8))}px`
+			viewMenu.style.top = `${top}px`
+			viewMenu.style.maxHeight = `${innerHeight - top - 12}px`
+			;($("[aria-current]", viewMenu) ?? items[0]).focus()
+		})
+		viewMenu.addEventListener("keydown", (e) => {
+			const i = items.indexOf(document.activeElement)
+			const to = { ArrowDown: (i + 1) % items.length, ArrowUp: (i + items.length - 1) % items.length, Home: 0, End: items.length - 1 }[e.key]
+			if (to === undefined) return
+			e.preventDefault()
+			items[to].focus()
+		})
+		viewMenu.addEventListener("focusout", (e) => {
+			if (e.relatedTarget && e.relatedTarget !== viewSwitch && !viewMenu.contains(e.relatedTarget)) viewMenu.hidePopover()
+		})
+	}
+
 	// Smooth scroll & flash target
 	const flash = (el) => {
 		el.classList.remove("flash")
@@ -460,7 +546,7 @@
 								`<a href="#${item.id}" data-i="${i}"${item.enumId ? ` data-enum-open="${escHtml(item.enumId)}"` : ""} class="${i === 0 ? "sel" : ""}"><span class="r-kind">${item.kind}</span><span class="r-main">${mark(item.label, q)}</span><span class="r-sub">${escHtml(item.sub)}</span></a>`
 						)
 						.join("")
-				: `<p class="empty">No table, column or enum matches “${escHtml(q)}”.</p>`
+				: `<p class="empty">No table, column or enum matches “${escHtml(q)}”.${$("#show-in-all") ? ` <a href="${escHtml($("#show-in-all").getAttribute("href"))}">Show in All</a>` : ""}</p>`
 			results.hidden = false
 			outline.hidden = true
 		}
@@ -548,18 +634,29 @@
 	}
 	const anchorOf = (btn) => btn.dataset.commentTrigger || btn.closest("[data-comment-target]")?.dataset.commentTarget
 	const currentPageFile = () => location.pathname.split("/").pop() || "index.html"
-	const makeAnchor = id => ({ id, page: currentPageFile(), label: labelOf(id) })
+	/** A card shown in All belongs to its topic, so a comment on it is filed there. */
+	const ownerView = id => (inAllView && CARD.test(id) && [...viewLinks.keys()].find(v => anchorFor(id, viewId, v) !== id)) || viewId
+	const makeAnchor = id => {
+		const view = ownerView(id)
+		return { id: anchorFor(id, viewId, view), page: currentPageFile(), label: labelOf(id), ...(view ? { view } : {}) }
+	}
 	const anchorId = a => typeof a === "string" ? a : a.id
 	const pageOf = a => a.page || "index.html"
 	const anchorLabel = a => a.label || labelOf(anchorId(a))
-	const href = a => `./${pageOf(a)}#${encodeURIComponent(anchorId(a))}`
+	/** Links lead to the view a thread belongs to. One made before there were views opens here. */
+	const href = a => `${viewId && a.view !== viewId && viewLinks.has(a.view) ? `../${a.view}` : "."}/${pageOf(a)}#${encodeURIComponent(anchorId(a))}`
+	const here = a => localAnchor(anchorId(a), a.view)
 	const onPage = t => pageOf(t.anchor) === currentPageFile()
+	/** A topic shows its own threads. All shows every thread. */
+	const inScope = t => !viewId || inAllView || t.anchor.view === viewId
+	const viewLabel = a => !viewId ? "" : !a.view ? "No view" : viewLinks.get(a.view)?.dataset.viewTitle ?? a.view
+	const scoped = () => [...threads.values()].filter(inScope)
 	/** An open thread waits on whoever didn't write last. Any author but "Agent" is a person. */
 	const isAgent = m => m?.author === "Agent"
 	const turnOf = t => t.status !== "open" ? "closed" : isAgent(t.messages.at(-1)) ? "you" : "agent"
 	const VIEWS = [["you", "For you"], ["agent", "For agent"], ["closed", "Closed"], ["all", "All"]]
 	const inView = (t, v) => v === "all" || turnOf(t) === v
-	const countIn = v => [...threads.values()].filter(t => inView(t, v)).length
+	const countIn = v => scoped().filter(t => inView(t, v)).length
 	const drawer = $("dialog.cmt-drawer") || document.createElement("dialog")
 	drawer.className = "cmt-drawer"
 	drawer.id = "comments-drawer"
@@ -609,8 +706,8 @@
 		else loadLocal()
 	}
 	function indicators() {
-		const open = [...threads.values()].filter(t => t.status === "open")
-		const anchors = new Set(open.filter(onPage).map(t => anchorId(t.anchor)))
+		const open = scoped().filter(t => t.status === "open")
+		const anchors = new Set(open.filter(onPage).map(t => here(t.anchor)))
 		if ($("#comments-count")) $("#comments-count").textContent = open.length
 		if ($("#comments-btn")) $("#comments-btn").title = `${countIn("you")} for you, ${countIn("agent")} for the agent`
 		$("#comments-btn")?.classList.toggle("has-items", !!open.length)
@@ -727,7 +824,7 @@
 		if (loadError) load()
 		indicators()
 	}
-	const visible = () => [...threads.values()].filter(t => scope ? onPage(t) && anchorId(t.anchor) === scope : inView(t, view))
+	const visible = () => scoped().filter(t => scope ? onPage(t) && here(t.anchor) === scope : inView(t, view))
 	const autoSize = (ta) => {
 		if (!ta) return
 		ta.style.height = "auto"
@@ -794,14 +891,14 @@
 		const open = !t || t.status === "open"
 		const card = document.createElement("article")
 		card.className = "thread-item"
-		card.innerHTML = `<div class="thread-head"><a href="${escHtml(href(anchor))}">${escHtml(anchorLabel(anchor))}${icon('jump',12)}</a>
+		card.innerHTML = `<div class="thread-head"><a href="${escHtml(href(anchor))}">${escHtml(anchorLabel(anchor))}${icon('jump',12)}</a>${inAllView ? `<span class="b-src" data-thread-view="${escHtml(anchor.view ?? "")}">${escHtml(viewLabel(anchor))}</span>` : ""}
 			<button type="button" class="thread-status" data-state="${open ? 'open' : 'closed'}" title="${open ? 'Close' : 'Reopen'} thread">${icon(open ? 'open' : 'closed',14)}${open ? 'Open' : 'Closed'}</button></div>
 			<div class="thread-actions"><button data-reply>${icon('reply',14)}Reply</button><button data-done hidden>${icon('check',14)}Done <kbd>⌘↵</kbd></button></div>`
 		$("a", card).onclick = e => {
 			if (e.metaKey || e.ctrlKey || e.shiftKey) return
 			drawer.close()
 			if (pageOf(anchor) !== currentPageFile()) return
-			const target = anchorId(anchor)
+			const target = here(anchor)
 			if (document.getElementById(target)) {
 				e.preventDefault()
 				jump(target)
@@ -893,7 +990,7 @@
 	function markdown(rows) {
 		const groups = new Map()
 		for (const t of rows) {
-			const label = anchorLabel(t.anchor)
+			const label = anchorLabel(t.anchor) + (inAllView ? ` (${viewLabel(t.anchor)})` : "")
 			if (!groups.has(label)) groups.set(label, [])
 			groups.get(label).push(t)
 		}
@@ -930,28 +1027,37 @@
 			setTimeout(() => { btn.innerHTML = original; btn.disabled = false }, 1500)
 		}
 	}
-	function revealSchemaAnchor() {
+	function revealSchemaAnchor(arriving) {
 		if (!location.hash) return
-		const anchor = decodeURIComponent(location.hash.slice(1))
+		const raw = decodeURIComponent(location.hash.slice(1))
+		const anchor = localAnchor(raw)
+		if (viewId && !document.getElementById(anchor) && !$(`[data-comment-target="${CSS.escape(anchor)}"]`)) {
+			// This view doesn't have it, so open at the top
+			return history.replaceState(null, "", location.pathname + location.search)
+		}
+		if (anchor !== raw) history.replaceState(null, "", `#${encodeURIComponent(anchor)}`)
 		const host = $(`[data-comment-target="${CSS.escape(anchor)}"]`) ?? document.getElementById(anchor)?.closest(".rcard")
 		if (host?.matches(".rcard")) {
 			revealCard(host)
-			host.scrollIntoView()
+			host.scrollIntoView(arriving && viewId ? { behavior: "instant" } : undefined)
 			return flash(host)
 		}
-		if (host && (host.id !== anchor || !host.getClientRects().length)) {
+		if (host && (host.id !== anchor || anchor !== raw || !host.getClientRects().length)) {
 			if (host.closest(".prop-card-details")) host.closest(".prop-card-details").open = true
 			if (!host.getClientRects().length) setDiffView("all")
-			host.scrollIntoView({ behavior: "smooth" })
+			host.scrollIntoView({ behavior: arriving && viewId ? "instant" : "smooth" })
 			flash(host)
+		} else if (host && arriving && viewId) {
+			// Coming from another view, land on the table rather than scroll the whole page to it
+			host.scrollIntoView({ behavior: "instant" })
 		}
 	}
-	window.addEventListener("hashchange", revealSchemaAnchor)
+	window.addEventListener("hashchange", () => revealSchemaAnchor())
 	boot()
-	revealSchemaAnchor()
+	revealSchemaAnchor(true)
 	// Escape closes popovers or mobile sheet
 	document.addEventListener("keydown", (e) => {
-		if (e.key !== "Escape") return
+		if (e.key !== "Escape" || viewMenu?.matches(":popover-open")) return
 		if (enumOwner) {
 			const btn = enumOwner
 			closeEnum()
