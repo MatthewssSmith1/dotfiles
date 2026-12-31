@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "decisions.schema.json",
+  "title": "DecisionsModel",
+  "description": "Open and decided design questions, rendered as decisions.html with search and a status filter.",
+  "type": "object",
+  "required": ["items"],
+  "additionalProperties": false,
+  "properties": {
+    "intro": { "type": "string", "minLength": 1 },
+    "items": {
+      "type": "array",
+      "description": "Most consequential first. Open decisions always render above decided ones.",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "status", "title", "summary", "why"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable slug. Comments and links use decision:<id>.",
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "aliases": {
+            "type": "array",
+            "description": "Former IDs whose links should still land here.",
+            "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" }
+          },
+          "status": { "type": "string", "enum": ["open", "decided"] },
+          "section": { "type": "string", "minLength": 1, "description": "Optional short topic tag." },
+          "title": { "type": "string", "minLength": 1 },
+          "summary": { "type": "string", "minLength": 1 },
+          "options": {
+            "type": "array",
+            "description": "Lettered A, B, C in order. Collapsed once decided.",
+            "minItems": 2,
+            "items": {
+              "type": "object",
+              "required": ["title", "detail"],
+              "additionalProperties": false,
+              "properties": {
+                "title": { "type": "string", "minLength": 1 },
+                "detail": { "type": "string", "minLength": 1 }
+              }
+            }
+          },
+          "recommendation": { "type": "string", "minLength": 1, "description": "Required while open." },
+          "decision": { "type": "string", "minLength": 1, "description": "Required once decided." },
+          "why": { "type": "string", "minLength": 1 },
+          "examples": { "type": "array", "items": { "type": "string" }, "description": "Example IDs." },
+          "tables": {
+            "type": "array",
+            "items": { "type": "string", "pattern": "^[^.]+\\.[^.]+$" }
+          },
+          "links": {
+            "type": "array",
+            "description": "Links to custom pages in the site.",
+            "items": {
+              "type": "object",
+              "required": ["label", "href"],
+              "additionalProperties": false,
+              "properties": {
+                "label": { "type": "string", "minLength": 1 },
+                "href": { "type": "string", "pattern": "^\\./" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

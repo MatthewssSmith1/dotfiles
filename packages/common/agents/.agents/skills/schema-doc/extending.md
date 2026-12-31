@@ -1,5 +1,7 @@
 # Custom pages
 
+Decisions and Examples are built in (`--decisions`, `--examples`); use this for anything else.
+
 ## Sidebar navigation
 
 Register pages in `editorial.json` as `extraPages: [{ title, href, iconSvg? }]`:

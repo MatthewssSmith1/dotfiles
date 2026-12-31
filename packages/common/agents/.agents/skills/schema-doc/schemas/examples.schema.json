@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "examples.schema.json",
+  "title": "ExamplesModel",
+  "description": "Worked scenarios with files and stored rows, rendered as examples.html with search.",
+  "type": "object",
+  "required": ["items"],
+  "additionalProperties": false,
+  "properties": {
+    "intro": { "type": "string", "minLength": 1 },
+    "note": {
+      "type": "object",
+      "description": "Shared context above the examples, such as who's who.",
+      "required": ["title", "lines"],
+      "additionalProperties": false,
+      "properties": {
+        "title": { "type": "string", "minLength": 1 },
+        "lines": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+      }
+    },
+    "items": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "result", "tone", "summary", "steps"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable slug. Comments and links use example:<id>.",
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "title": { "type": "string", "minLength": 1 },
+          "result": { "type": "string", "minLength": 1, "description": "Outcome in a few words." },
+          "tone": { "type": "string", "enum": ["good", "bad", "wait"] },
+          "summary": { "type": "string", "minLength": 1 },
+          "steps": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "$ref": "#/$defs/step" }
+          },
+          "decisions": { "type": "array", "items": { "type": "string" }, "description": "Decision IDs." },
+          "tables": {
+            "type": "array",
+            "items": { "type": "string", "pattern": "^[^.]+\\.[^.]+$" }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "step": {
+      "type": "object",
+      "description": "Renders in this order: title, code, rows, list, grid, text.",
+      "additionalProperties": false,
+      "properties": {
+        "title": { "type": "string", "minLength": 1 },
+        "code": { "type": "string", "minLength": 1 },
+        "rows": {
+          "type": "object",
+          "description": "Stored rows. Omitted columns are fine; unknown ones fail verify.",
+          "required": ["table", "values"],
+          "additionalProperties": false,
+          "properties": {
+            "table": { "type": "string", "pattern": "^[^.]+\\.[^.]+$" },
+            "values": { "type": "array", "minItems": 1, "items": { "type": "object" } }
+          }
+        },
+        "list": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+        "grid": {
+          "type": "object",
+          "required": ["head", "body"],
+          "additionalProperties": false,
+          "properties": {
+            "head": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+            "body": { "type": "array", "items": { "type": "array", "items": { "type": "string" } } }
+          }
+        },
+        "text": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

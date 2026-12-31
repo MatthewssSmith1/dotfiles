@@ -45,6 +45,22 @@ Use `proposals.json` (`schemas/proposals.schema.json`, passable multiple times v
 - Every entry in `tables` and `enums` must exist in `schema.json` (or `diff.json` if removed); `verify.mjs` fails on stale or unknown IDs. Put proposed not-yet-existing table names in `newTables`.
 - Reference live tables in prose as backticked `schema.table` so the renderer auto-links them. Keep `title` to one actionable line (~12 words) and `proposal` concrete enough to approve or reject via inline comments.
 
+## Decisions (optional)
+
+`decisions.json` holds the design choices the owner must settle:
+- Give a card only to a choice where reasonable options differ in consequence. Order by consequence; open cards always render above decided ones.
+- **Open**: `options` (2–4, each stating its cost), `recommendation`, `why`.
+- **Decided**: write `decision` as a full statement of the outcome ("Owners and named Reviewers can approve."), since `options` collapse beneath it. Keep the ID, options, and card.
+- When an ID must change, list the old one in `aliases` so links to it still land.
+
+## Examples (optional)
+
+`examples.json` walks one consistent cast through real scenarios, including refusals:
+- `note` introduces the cast and any shorthand once, above the cards.
+- `result` states the outcome in a few words; `tone` colours it (`good` works, `bad` refused, `wait` pending).
+- Put stored data in `rows` with real column names; `verify.mjs` fails on unknown ones.
+- Link both ways: `decisions` on the example, `examples` on the decision.
+
 ## Lifecycles (optional)
 
 Only create `lifecycles.json` when tracing multi-table read/write flows adds real clarity:

@@ -81,6 +81,7 @@
 	const jump = (id) => {
 		const el = document.getElementById(id)
 		if (!el) return
+		revealCard(el)
 		// If hidden under source filter or Changed-only view, relax filters so the target is visible
 		if (root.dataset.diffView === "changed" && el.offsetParent === null && activeSource !== "all") {
 			setActiveSource("all")
@@ -107,10 +108,10 @@
 		jump(id)
 	})
 
-	// Lifecycles TOC scrollspy
+	// Page list scrollspy (Lifecycles, Decisions, Examples)
 	const lcToc = $(".lc-toc")
 	if (lcToc) {
-		const links = new Map($$("a", lcToc).map((a) => [a.hash.slice(1), a]))
+		const links = new Map($$("a", lcToc).map((a) => [decodeURIComponent(a.hash.slice(1)), a]))
 		const spy = new IntersectionObserver(
 			(entries) => {
 				for (const e of entries) {
@@ -122,8 +123,54 @@
 			},
 			{ rootMargin: "-15% 0px -70% 0px" }
 		)
-		$$(".lc").forEach((s) => spy.observe(s))
+		for (const id of links.keys()) {
+			const target = document.getElementById(id)
+			if (target) spy.observe(target)
+		}
 	}
+
+	// Decisions and Examples: search and status filter over cards and their sidebar links
+	const cardMain = $("[data-cards]")
+	const statusSeg = $("#status-seg")
+	const cardSearch = cardMain && $("#search")
+	const cards = cardMain ? $$(".rcard", cardMain).map((el) => ({ el, link: $(`[data-card-link="${CSS.escape(el.id)}"]`), text: el.textContent.toLowerCase() })) : []
+	const filterCards = () => {
+		if (!cardMain) return
+		const words = cardSearch.value.trim().toLowerCase().split(/\s+/).filter(Boolean)
+		const status = root.dataset.statusView ?? "all"
+		let shown = 0
+		for (const { el, link, text } of cards) {
+			const hit = words.every((w) => text.includes(w))
+			el.hidden = !hit
+			if (link) link.hidden = !hit
+			if (hit && (status === "all" || el.closest("[data-status]").dataset.status === status)) shown++
+		}
+		for (const g of $$("[data-card-group]")) g.hidden = !$$(".rcard, [data-card-link]", g).some((el) => !el.hidden)
+		$("#live-count").textContent = shown === cards.length ? "" : `${shown} of ${cards.length} ${cardMain.dataset.cards}`
+		$("#cards-empty").hidden = shown > 0
+	}
+	const setStatusView = (view) => {
+		root.dataset.statusView = view
+		for (const b of $$("button", statusSeg)) b.setAttribute("aria-checked", String(b.dataset.statusFilter === view))
+		filterCards()
+	}
+	/** Drop whichever filters hide a linked card. */
+	const revealCard = (el) => {
+		const card = el.closest(".rcard")
+		if (!card || card.getClientRects().length) return
+		if (card.hidden) cardSearch.value = ""
+		filterCards()
+		if (statusSeg && !card.getClientRects().length) setStatusView("all")
+	}
+	if (statusSeg) for (const b of $$("button", statusSeg)) b.addEventListener("click", () => setStatusView(b.dataset.statusFilter))
+	cardSearch?.addEventListener("input", filterCards)
+	cardSearch?.addEventListener("keydown", (e) => {
+		if (e.key !== "Escape") return
+		cardSearch.value = ""
+		filterCards()
+		cardSearch.blur()
+	})
+	filterCards()
 
 	// Diff view toggle (Changed | All) + multi-source filter
 	const diffSeg = $("#diff-seg")
@@ -228,7 +275,7 @@
 	}
 
 	const updateLiveCount = () => {
-		if (!countEl) return
+		if (!countEl || cardMain) return
 		const diffView = root.dataset.diffView
 		const parts = []
 		if (diffView === "changed") {
@@ -444,16 +491,15 @@
 				if (btn) openEnum(btn)
 			}, 350)
 		})
-		document.addEventListener("keydown", (e) => {
-			if (e.key === "/" && !e.target.closest("input, textarea")) {
-				e.preventDefault()
-				if (isMobile()) setSide(true)
-				else if (root.classList.contains("side-collapsed")) toggleSidebar()
-				input.focus()
-				input.select()
-			}
-		})
 	}
+	document.addEventListener("keydown", (e) => {
+		if (!input || e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey || e.target.closest("input, textarea, dialog")) return
+		e.preventDefault()
+		if (isMobile()) setSide(true)
+		else if (root.classList.contains("side-collapsed")) toggleSidebar()
+		input.focus()
+		input.select()
+	})
 
 	// Diagram hover highlighting
 	for (const svg of $$("svg.diagram")) {
@@ -508,6 +554,12 @@
 	const anchorLabel = a => a.label || labelOf(anchorId(a))
 	const href = a => `./${pageOf(a)}#${encodeURIComponent(anchorId(a))}`
 	const onPage = t => pageOf(t.anchor) === currentPageFile()
+	/** An open thread waits on whoever didn't write last. Any author but "Agent" is a person. */
+	const isAgent = m => m?.author === "Agent"
+	const turnOf = t => t.status !== "open" ? "closed" : isAgent(t.messages.at(-1)) ? "you" : "agent"
+	const VIEWS = [["you", "For you"], ["agent", "For agent"], ["closed", "Closed"], ["all", "All"]]
+	const inView = (t, v) => v === "all" || turnOf(t) === v
+	const countIn = v => [...threads.values()].filter(t => inView(t, v)).length
 	const drawer = $("dialog.cmt-drawer") || document.createElement("dialog")
 	drawer.className = "cmt-drawer"
 	drawer.id = "comments-drawer"
@@ -516,13 +568,13 @@
 	drawer.innerHTML = `<header class="drawer-head"><button data-back hidden>${icon('back')}All</button><h2 id="drawer-title">Comments</h2>
 		<span id="drawer-sync" role="status"><span class="sync-dot" aria-hidden="true"></span><span class="sync-label"></span></span><button data-retry hidden>Retry</button>
 		<button data-new title="New thread" aria-label="New thread" hidden>${icon('plus',16)}</button>
-		<button id="drawer-copy" data-copy title="Copy threads" aria-label="Copy threads">${icon('copy')}</button>
+		<button id="drawer-copy" data-copy title="Copy these threads" aria-label="Copy these threads">${icon('copy')}</button>
 		<button aria-label="Close drawer" title="Close drawer" data-dismiss>${icon('x',16)}</button></header>
-		<div class="drawer-sub"><div class="seg" role="group" aria-label="Filter threads"><button>Open</button><button>All</button></div></div>
+		<div class="drawer-sub"><div class="seg" role="group" aria-label="Filter threads">${VIEWS.map(([id, label]) => `<button data-view="${id}">${label} <span class="seg-count"></span></button>`).join("")}</div></div>
 		<div class="thread-list"></div>`
 	document.body.append(drawer)
 	const list = $(".thread-list", drawer), sync = $("[role=status]", drawer), retry = $("[data-retry]", drawer)
-	let scope, all, live, loading = true, loadError, generation = 0
+	let scope, view, live, loading = true, loadError, generation = 0
 	function persist() {
 		try {
 			localStorage.setItem(storageKey, JSON.stringify([...threads.values()]))
@@ -560,10 +612,11 @@
 		const open = [...threads.values()].filter(t => t.status === "open")
 		const anchors = new Set(open.filter(onPage).map(t => anchorId(t.anchor)))
 		if ($("#comments-count")) $("#comments-count").textContent = open.length
+		if ($("#comments-btn")) $("#comments-btn").title = `${countIn("you")} for you, ${countIn("agent")} for the agent`
 		$("#comments-btn")?.classList.toggle("has-items", !!open.length)
 		const marked = new Set(anchors)
 		for (const id of anchors) marked.add(id.split(":")[0])
-		for (const a of $$('.outline a[href^="#"]')) a.classList.toggle("has-comment", marked.has(a.hash.slice(1)))
+		for (const a of $$('.outline a[href^="#"], .card-toc a')) a.classList.toggle("has-comment", marked.has(decodeURIComponent(a.hash.slice(1))))
 		for (const btn of triggers) {
 			const active = anchors.has(anchorOf(btn))
 			if (active === btn.classList.contains("has-comment")) continue
@@ -674,7 +727,7 @@
 		if (loadError) load()
 		indicators()
 	}
-	const visible = () => [...threads.values()].filter(t => scope ? onPage(t) && anchorId(t.anchor) === scope : all || t.status === "open")
+	const visible = () => [...threads.values()].filter(t => scope ? onPage(t) && anchorId(t.anchor) === scope : inView(t, view))
 	const autoSize = (ta) => {
 		if (!ta) return
 		ta.style.height = "auto"
@@ -757,9 +810,9 @@
 		for (const m of t?.messages || []) {
 			const block = document.createElement("div")
 			block.className = "thread-msg"
-			block.dataset.author = m.author
-			block.innerHTML = `<div class="thread-author">${icon(m.author === 'Human' ? 'user' : 'bot',13)}<strong>${escHtml(m.author)}</strong></div><p class="thread-text">${escHtml(m.text)}</p>`
-			if (open && m.author === "Human") {
+			block.dataset.author = isAgent(m) ? "Agent" : "Human"
+			block.innerHTML = `<div class="thread-author">${icon(isAgent(m) ? 'bot' : 'user',13)}<strong>${escHtml(m.author)}</strong></div><p class="thread-text">${escHtml(m.text)}</p>`
+			if (open && !isAgent(m)) {
 				const edit = document.createElement("button")
 				edit.dataset.edit = ""
 				edit.setAttribute("aria-label", "Edit")
@@ -781,18 +834,24 @@
 		if (!t) compose(card, id)
 	}
 	function render() {
+		// Open on what needs you; stay on the chosen tab after that
+		view ??= countIn("you") || !countIn("agent") ? "you" : "agent"
 		const rows = visible()
 		list.replaceChildren()
 		$(".drawer-sub", drawer).hidden = !!scope
 		$("[data-new]", drawer).hidden = !scope || !rows.length
-		$$(".seg button", drawer).forEach((b, i) => b.setAttribute("aria-pressed", String(i === Number(all))))
+		for (const b of $$(".seg button", drawer)) {
+			b.setAttribute("aria-pressed", String(b.dataset.view === view))
+			$(".seg-count", b).textContent = countIn(b.dataset.view)
+		}
+		$("[data-copy]", drawer).disabled = !rows.length
 		rows.forEach(addCard)
 		if (!rows.length && scope) addCard()
-		if (!rows.length && !scope) list.innerHTML = `<p class="comments-empty">No ${all ? "" : "open "}threads</p>`
+		if (!rows.length && !scope) list.innerHTML = `<p class="comments-empty">${{ you: "Nothing is waiting on you", agent: "Nothing is waiting on the agent", closed: "No closed threads", all: "No threads" }[view]}</p>`
 	}
 	function setScope(anchor) {
 		scope = anchor
-		all = false
+		view = undefined
 		const heading = $("#drawer-title", drawer)
 		heading.textContent = heading.title = scope ? anchorLabel(scope) : "Comments"
 		$("[data-back]", drawer).hidden = !scope
@@ -830,12 +889,10 @@
 		flush()
 	})
 	$("[data-new]", drawer).onclick = () => { render(); addCard() }
-	$$(".seg button", drawer).forEach((b, i) => b.onclick = () => { all = !!i; render() })
-	function markdown(includeClosed) {
-		const rows = [...threads.values()]
-		const open = rows.filter(t => t.status === "open")
+	for (const b of $$(".seg button", drawer)) b.onclick = () => { view = b.dataset.view; render() }
+	function markdown(rows) {
 		const groups = new Map()
-		for (const t of includeClosed || !open.length ? rows : open) {
+		for (const t of rows) {
 			const label = anchorLabel(t.anchor)
 			if (!groups.has(label)) groups.set(label, [])
 			groups.get(label).push(t)
@@ -852,8 +909,9 @@
 	}
 	const btn = $("#drawer-copy", drawer)
 	btn.onclick = async () => {
-		if (!threads.size) return
-		const text = markdown(all)
+		const rows = visible()
+		if (!rows.length) return
+		const text = markdown(rows)
 		const original = btn.innerHTML
 		btn.disabled = true
 		let copied = false
@@ -875,7 +933,12 @@
 	function revealSchemaAnchor() {
 		if (!location.hash) return
 		const anchor = decodeURIComponent(location.hash.slice(1))
-		const host = $(`[data-comment-target="${CSS.escape(anchor)}"]`)
+		const host = $(`[data-comment-target="${CSS.escape(anchor)}"]`) ?? document.getElementById(anchor)?.closest(".rcard")
+		if (host?.matches(".rcard")) {
+			revealCard(host)
+			host.scrollIntoView()
+			return flash(host)
+		}
 		if (host && (host.id !== anchor || !host.getClientRects().length)) {
 			if (host.closest(".prop-card-details")) host.closest(".prop-card-details").open = true
 			if (!host.getClientRects().length) setDiffView("all")

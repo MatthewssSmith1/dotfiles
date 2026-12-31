@@ -60,7 +60,7 @@ function valid(t, id) {
 		["open", "closed"].includes(t.status) &&
 		Number.isSafeInteger(t.revision) && t.revision >= 0 &&
 		Array.isArray(t.messages) && t.messages.length > 0 &&
-		t.messages.every((m) => nonempty(m?.id) && ["Human", "Agent"].includes(m.author) && nonempty(m.text))
+		t.messages.every((m) => nonempty(m?.id) && nonempty(m.author) && nonempty(m.text))
 	)
 }
 

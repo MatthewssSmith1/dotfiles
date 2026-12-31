@@ -13,7 +13,7 @@ function flattenNodes(nodes, out = []) {
 	return out
 }
 
-export function verifySite({ schema, editorial, diff = null, proposals = null, lifecycles = null, siteDir }) {
+export function verifySite({ schema, editorial, diff = null, proposals = null, lifecycles = null, decisions = null, examples = null, siteDir }) {
 	const failures = []
 	const results = []
 	const check = (name, problems) => {
@@ -31,7 +31,9 @@ export function verifySite({ schema, editorial, diff = null, proposals = null, l
 			...proposalDocs.flatMap((doc, i) =>
 				validateData("proposals", doc).map((e) => `proposals[${i}] ${e}`)
 			),
-			...(lifecycles ? validateData("lifecycles", lifecycles).map((e) => `lifecycles.json ${e}`) : [])
+			...(lifecycles ? validateData("lifecycles", lifecycles).map((e) => `lifecycles.json ${e}`) : []),
+			...(decisions ? validateData("decisions", decisions).map((e) => `decisions.json ${e}`) : []),
+			...(examples ? validateData("examples", examples).map((e) => `examples.json ${e}`) : [])
 		]
 		check("JSON Schema validation", problems)
 	}
@@ -39,6 +41,12 @@ export function verifySite({ schema, editorial, diff = null, proposals = null, l
 	const index = readFileSync(join(siteDir, "index.html"), "utf8")
 	const extraHrefs = new Set(Array.isArray(editorial.extraPages) ? editorial.extraPages.map((p) => p?.href) : [])
 	const pageNav = /<nav class="side-pages"[^>]*>[\s\S]*?<\/nav>/
+	const cardPages = [
+		["decisions.html", "decision", decisions],
+		["examples.html", "example", examples]
+	]
+		.filter(([, , data]) => data)
+		.map(([file, kind, data]) => ({ file, kind, items: data.items, html: readFileSync(join(siteDir, file), "utf8") }))
 	const lcHtml = lifecycles ? readFileSync(join(siteDir, "lifecycles.html"), "utf8") : null
 
 	// Extract each table article's own body (excluding nested sidecars)
@@ -162,7 +170,41 @@ export function verifySite({ schema, editorial, diff = null, proposals = null, l
 				}
 			}
 		}
-		check("zero stale/unknown IDs in editorial, proposals, and lifecycles", problems)
+		const decisionIds = new Set((decisions?.items ?? []).map((d) => d.id))
+		const exampleIds = new Set((examples?.items ?? []).map((e) => e.id))
+		for (const { kind, items } of cardPages) {
+			const seen = new Set()
+			for (const item of items) {
+				for (const id of [item.id, ...(item.aliases ?? [])]) {
+					if (seen.has(id)) problems.push(`duplicate ${kind} id ${id}`)
+					seen.add(id)
+				}
+				for (const id of item.tables ?? []) {
+					if (!expectedTableIds.has(id)) problems.push(`${kind} ${item.id} references unknown table ${id}`)
+				}
+			}
+		}
+		for (const d of decisions?.items ?? []) {
+			if (d.status === "open" && !d.recommendation) problems.push(`open decision ${d.id} lacks a recommendation`)
+			if (d.status === "decided" && !d.decision) problems.push(`decided decision ${d.id} lacks its decision`)
+			for (const id of d.examples ?? []) if (!exampleIds.has(id)) problems.push(`decision ${d.id} references unknown example ${id}`)
+		}
+		for (const e of examples?.items ?? []) {
+			for (const id of e.decisions ?? []) if (!decisionIds.has(id)) problems.push(`example ${e.id} references unknown decision ${id}`)
+			for (const [si, { rows }] of e.steps.entries()) {
+				if (!rows) continue
+				const t = schema.tables.find((x) => x.id === rows.table) ?? removedTables.get(rows.table)
+				if (!t) {
+					problems.push(`example ${e.id} step ${si + 1} references unknown table ${rows.table}`)
+					continue
+				}
+				const cols = new Set([...t.columns, ...(diffTableMap.get(t.id)?.columns ?? [])].map((c) => c.name))
+				for (const col of new Set(rows.values.flatMap(Object.keys))) {
+					if (!cols.has(col)) problems.push(`example ${e.id} step ${si + 1} has unknown column ${rows.table}.${col}`)
+				}
+			}
+		}
+		check("zero stale/unknown IDs in editorial, proposals, lifecycles, decisions, and examples", problems)
 	}
 
 	// 4. Every in-page link, FK link, SVG link, and lifecycle link resolves
@@ -202,7 +244,25 @@ export function verifySite({ schema, editorial, diff = null, proposals = null, l
 				if (!ids.has(decode(m[1]))) problems.push(`broken lifecycles.html → index.html#${m[1]}`)
 			}
 		}
-		check(`${hrefs.length} in-page links, ${fkCount} FK links${lcHtml ? `, ${lcLinks} lifecycle links` : ""} resolve`, problems)
+		let cardCount = 0
+		const pageIds = new Map([["index.html", ids]])
+		for (const { file, html } of cardPages) {
+			const own = [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => decode(m[1]))
+			const dups = own.filter((id, i) => own.indexOf(id) !== i)
+			if (dups.length) problems.push(`duplicate ids in ${file}: ${[...new Set(dups)].join(", ")}`)
+			pageIds.set(file, new Set(own))
+		}
+		for (const { file, kind, items, html } of cardPages) {
+			for (const { id } of items) {
+				if (html.includes(`<article class="rcard" id="${kind}:${id}"`)) cardCount++
+				else problems.push(`${kind} ${id} missing from ${file}`)
+			}
+			for (const m of html.matchAll(/href="(?:\.\/([^"#]+))?#([^"]+)"/g)) {
+				const target = pageIds.get(m[1] ?? file)
+				if (target && !target.has(decode(m[2]))) problems.push(`broken ${file} link ${m[1] ?? ""}#${m[2]}`)
+			}
+		}
+		check(`${hrefs.length} in-page links, ${fkCount} FK links${lcHtml ? `, ${lcLinks} lifecycle links` : ""}${cardPages.length ? `, ${cardCount} cards` : ""} resolve`, problems)
 	}
 
 	// 5. Every live enum appears in embedded enum popover payload with exact values
@@ -233,7 +293,7 @@ export function verifySite({ schema, editorial, diff = null, proposals = null, l
 	{
 		const problems = []
 		const files = readdirSync(siteDir)
-		const pages = [["index.html", index], ...(lcHtml ? [["lifecycles.html", lcHtml]] : [])]
+		const pages = [["index.html", index], ...(lcHtml ? [["lifecycles.html", lcHtml]] : []), ...cardPages.map((p) => [p.file, p.html])]
 		for (const [name, html] of pages) {
 			if (!html.startsWith("<!doctype html>")) problems.push(`${name} does not start with <!doctype html>`)
 			const svgs = html.match(/<svg[\s\S]*?<\/svg>/g) ?? []
@@ -276,7 +336,7 @@ export function verifySite({ schema, editorial, diff = null, proposals = null, l
 }
 
 function parseArgs(argv) {
-	const opts = { schema: null, editorial: null, diff: null, proposals: [], lifecycles: null, site: null }
+	const opts = { schema: null, editorial: null, diff: null, proposals: [], lifecycles: null, decisions: null, examples: null, site: null }
 	for (let i = 0; i < argv.length; i++) {
 		const a = argv[i]
 		if (a === "--schema") opts.schema = argv[++i]
@@ -284,10 +344,12 @@ function parseArgs(argv) {
 		else if (a === "--diff") opts.diff = argv[++i]
 		else if (a === "--proposals") opts.proposals.push(argv[++i])
 		else if (a === "--lifecycles") opts.lifecycles = argv[++i]
+		else if (a === "--decisions") opts.decisions = argv[++i]
+		else if (a === "--examples") opts.examples = argv[++i]
 		else if (a === "--site") opts.site = argv[++i]
 		else if (a === "-h" || a === "--help") {
 			console.log(
-				"Usage: node verify.mjs --schema <schema.json> --editorial <editorial.json> [--diff <diff.json>] [--proposals <proposals.json> ...] [--lifecycles <lifecycles.json>] --site <site-dir>"
+				"Usage: node verify.mjs --schema <schema.json> --editorial <editorial.json> [--diff <diff.json>] [--proposals <proposals.json> ...] [--lifecycles <lifecycles.json>] [--decisions <decisions.json>] [--examples <examples.json>] --site <site-dir>"
 			)
 			process.exit(0)
 		} else {
@@ -305,7 +367,9 @@ if (isMain(import.meta.url)) {
 	const diff = opts.diff ? JSON.parse(readFileSync(opts.diff, "utf8")) : null
 	const proposals = opts.proposals.length ? opts.proposals.map((p) => JSON.parse(readFileSync(p, "utf8"))) : null
 	const lifecycles = opts.lifecycles ? JSON.parse(readFileSync(opts.lifecycles, "utf8")) : null
-	const { ok, results, failures } = verifySite({ schema, editorial, diff, proposals, lifecycles, siteDir: resolve(opts.site) })
+	const decisions = opts.decisions ? JSON.parse(readFileSync(opts.decisions, "utf8")) : null
+	const examples = opts.examples ? JSON.parse(readFileSync(opts.examples, "utf8")) : null
+	const { ok, results, failures } = verifySite({ schema, editorial, diff, proposals, lifecycles, decisions, examples, siteDir: resolve(opts.site) })
 	console.log(results.join("\n"))
 	if (!ok) {
 		console.error(failures.join("\n"))

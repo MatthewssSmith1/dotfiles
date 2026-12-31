@@ -29,6 +29,8 @@ const SCHEMA_SHAPES = `<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9
 const ICON_SCHEMA = icon(16, SCHEMA_SHAPES)
 const FAVICON = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><style>path,ellipse{stroke:#18181b}@media(prefers-color-scheme:dark){path,ellipse{stroke:#f4f4f5}}</style>${SCHEMA_SHAPES}</svg>`)}`
 const ICON_LIFECYCLES = icon(16, `<path d="M6 3v12M18 9a9 9 0 0 1-9 9"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/>`)
+const ICON_DECISIONS = icon(16, `<path d="M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>`)
+const ICON_EXAMPLES = icon(16, `<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>`)
 const ICON_PAGE_DEFAULT = icon(16, `<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7ZM14 2v4a2 2 0 0 0 2 2h4M8 9h2M8 13h8M8 17h8"/>`)
 const ICON_BRAND = icon(16, `<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>`)
 const ICON_SEARCH = icon(14, `<circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>`)
@@ -579,15 +581,18 @@ function renderOutlineNodes(ctx, nodes, depth = 0) {
 		.join("")
 }
 
-function renderSidebar(ctx, activePage, middleHtml) {
-	const { editorial, schema, changeSources, hasChanges, hasLifecycles, facetHues } = ctx
+function renderSidebar(ctx, activePage, middleHtml, pageControls = "") {
+	const { editorial, schema, changeSources, hasChanges, hasLifecycles, decisions, examples, facetHues } = ctx
+	const openDecisions = decisions?.items.filter((d) => d.status === "open").length
 	const brandLogo = editorial._logoSvgInline
 		? `<span class="brand-logo" aria-hidden="true">${editorial._logoSvgInline}</span>`
 		: `<span class="brand-mark" aria-hidden="true">${ICON_BRAND}</span>`
-	const pageNav = hasLifecycles || editorial.extraPages.length
+	const pageNav = hasLifecycles || decisions || examples || editorial.extraPages.length
 		? `<nav class="side-pages" aria-label="Pages">
 <a href="./index.html" title="Schema"${activePage === "schema" ? ' aria-current="page"' : ""}>${ICON_SCHEMA}<span>Schema</span></a>
 ${hasLifecycles ? `<a href="./lifecycles.html" title="Lifecycles"${activePage === "lifecycles" ? ' aria-current="page"' : ""}>${ICON_LIFECYCLES}<span>Lifecycles</span></a>` : ""}
+${decisions ? `<a href="./decisions.html" title="Decisions"${activePage === "decisions" ? ' aria-current="page"' : ""}>${ICON_DECISIONS}<span>Decisions</span>${openDecisions ? `<span class="nav-count" title="${openDecisions} open">${openDecisions}</span>` : ""}</a>` : ""}
+${examples ? `<a href="./examples.html" title="Examples"${activePage === "examples" ? ' aria-current="page"' : ""}>${ICON_EXAMPLES}<span>Examples</span></a>` : ""}
 ${editorial.extraPages.map((p) => `<a href="${esc(p.href)}" title="${esc(p.title)}">${p.iconSvg}<span>${esc(p.title)}</span></a>`).join("\n")}
 </nav>`
 		: ""
@@ -632,7 +637,7 @@ ${sourceFilter}
 ${facetFilter}
 <p class="live-count" id="live-count" aria-live="polite"></p>
 </div>`
-			: ""
+			: pageControls
 
 	return `<button class="side-toggle" id="side-toggle" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="Toggle navigation">${ICON_SIDEBAR}</button>
 <div class="side-backdrop" id="side-backdrop"></div>
@@ -756,10 +761,10 @@ const sw = Number(localStorage.getItem("schema-doc:sidebar-w"))
 if (sw >= 200 && sw <= 420) document.documentElement.style.setProperty("--sidebar-w", sw + "px")
 })()</script>`
 
-function renderPageShell({ title, description, docId, docTitle, hasDiff, body }) {
+function renderPageShell({ title, description, docId, docTitle, hasDiff, statusView, body }) {
 	const diffAttrs = hasDiff ? ` data-has-diff="true" data-diff-view="changed"` : ""
 	return `<!doctype html>
-<html lang="en" data-doc-id="${esc(docId)}" data-doc-title="${esc(docTitle)}"${diffAttrs}>
+<html lang="en" data-doc-id="${esc(docId)}" data-doc-title="${esc(docTitle)}"${diffAttrs}${statusView ? ` data-status-view="${statusView}"` : ""}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -834,6 +839,120 @@ function linkTablesInText(html, tableMap, pagePrefix = "./index.html") {
 	)
 }
 
+const TONE_STATUS = { good: "decided", bad: "blocked", wait: "open" }
+
+/** Decisions or Examples: searchable cards, with a matching sidebar list. */
+function renderCardPage(ctx, { page, title, intro, note, noun, groups, filter = "" }) {
+	const toc = `<nav class="lc-toc card-toc" aria-label="${title}">
+${groups
+	.map(
+		(g) => `<div data-card-group${g.status ? ` data-status="${g.status}"` : ""}>${g.title ? `<p class="out-group">${esc(g.title)}</p>` : ""}${g.cards
+			.map((c) => `<a href="#${esc(c.anchor)}" data-card-link="${esc(c.anchor)}"><span class="status-dot ${c.status}"></span><span>${esc(c.title)}</span><span class="out-cmt-dot"></span></a>`)
+			.join("\n")}</div>`
+	)
+	.join("\n")}
+</nav>`
+	const controls = `<div class="side-controls">
+<label class="search">${ICON_SEARCH}<input id="search" type="search" placeholder="Search ${noun}" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
+${filter}
+<p class="live-count" id="live-count" aria-live="polite"></p>
+</div>`
+	const body = groups
+		.map(
+			(g) => `<section class="card-group" data-card-group${g.status ? ` data-status="${g.status}"` : ""}>${g.title ? `<h2 class="card-group-title">${esc(g.title)}</h2>` : ""}
+${g.cards
+	.map(
+		(c) => `<article class="rcard" id="${esc(c.anchor)}" data-comment-target="${esc(c.anchor)}" data-comment-kind="${esc(c.anchor.split(":")[0])}" data-comment-label="${esc(c.title)}">
+${(c.aliases ?? []).map((id) => `<span class="rcard-alias" id="${esc(id)}"></span>`).join("")}<header class="rcard-head"><h3>${esc(c.title)}</h3><div class="rcard-actions">${commentBtn(c.anchor, c.title)}<span class="status-pill ${c.status}">${esc(c.pill)}</span></div></header>
+${c.body}
+</article>`
+	)
+	.join("\n")}
+</section>`
+		)
+		.join("\n")
+	return `<div class="layout">
+${renderSidebar(ctx, page, toc, controls)}
+<main class="lc-main" id="main" data-cards="${noun}">
+<header class="lc-page-head"><h1>${title}</h1>${intro ? `<p class="lede">${linkTablesInText(md(intro), ctx.tableMap)}</p>` : ""}</header>
+${note ? `<aside class="callout"><h3>${esc(note.title)}</h3><ul>${note.lines.map((l) => `<li>${linkTablesInText(md(l), ctx.tableMap)}</li>`).join("")}</ul></aside>` : ""}
+${body}
+<p class="cards-empty" id="cards-empty" hidden>No ${noun} match.</p>
+</main>
+</div>`
+}
+
+const cardLinks = (label, links) =>
+	links.length ? `<p class="rcard-links"><span class="trace-k">${label}</span>${links.map(([href, text]) => `<a href="${esc(href)}">${esc(text)}</a>`).join("")}</p>` : ""
+const tableLinks = (ids = []) => cardLinks("Tables", ids.map((id) => [`./index.html#${id}`, id]))
+
+function renderDecisionsPage(ctx) {
+	const { decisions, examples, tableMap } = ctx
+	const prose = (text) => linkTablesInText(md(text), tableMap)
+	const exampleTitles = new Map((examples?.items ?? []).map((e) => [e.id, e.title]))
+	const card = (d) => {
+		const open = d.status === "open"
+		const options = d.options
+			? `<div class="opt-grid">${d.options.map((o, i) => `<div class="opt-card"><strong>Option ${String.fromCharCode(65 + i)}</strong><h4>${esc(o.title)}</h4><p>${prose(o.detail)}</p></div>`).join("")}</div>`
+			: ""
+		const verdict = `<div class="rec-box"><strong>${open ? "Recommendation" : "Decision"}</strong><p>${prose((open ? d.recommendation : d.decision) ?? "")}</p></div>
+<p><strong>Why</strong> · ${prose(d.why)}</p>`
+		return {
+			anchor: `decision:${d.id}`,
+			aliases: d.aliases?.map((id) => `decision:${id}`),
+			title: d.title,
+			status: d.status,
+			pill: open ? "Open" : "Decided",
+			body: `${d.section ? `<p class="rcard-tag">${esc(d.section)}</p>` : ""}<p>${prose(d.summary)}</p>
+${open ? options + verdict : verdict + (options ? `<details class="opt-past"><summary>Options considered</summary>${options}</details>` : "")}
+${cardLinks("See", [...(d.examples ?? []).map((id) => [`./examples.html#example:${id}`, exampleTitles.get(id) ?? id]), ...(d.links ?? []).map((l) => [l.href, l.label])])}
+${tableLinks(d.tables)}`
+		}
+	}
+	const groups = [["open", "Open"], ["decided", "Decided"]]
+		.map(([status, title]) => ({ status, title, cards: decisions.items.filter((d) => d.status === status).map(card) }))
+		.filter((g) => g.cards.length)
+	const count = (status) => groups.find((g) => g.status === status)?.cards.length ?? 0
+	const view = count("open") ? "open" : "all"
+	const filter = `<div class="seg" id="status-seg" role="radiogroup" aria-label="Filter by status">
+${[["all", "All", decisions.items.length], ["open", "Open", count("open")], ["decided", "Decided", count("decided")]]
+	.map(([id, label, n]) => `<button type="button" role="radio" aria-checked="${id === view}" data-status-filter="${id}">${label} <span class="seg-count">${n}</span></button>`)
+	.join("\n")}
+</div>`
+	return { view, body: renderCardPage(ctx, { page: "decisions", title: "Decisions", intro: decisions.intro, noun: "decisions", groups, filter }) }
+}
+
+function renderExamplesPage(ctx) {
+	const { decisions, examples, tableMap } = ctx
+	const prose = (text) => linkTablesInText(md(text), tableMap)
+	const decisionTitles = new Map((decisions?.items ?? []).map((d) => [d.id, d.title]))
+	const grid = (head, rows, attrs = "", caption = "") =>
+		`<div class="grid-wrap" tabindex="0"><table class="ex-grid"${attrs}>${caption}<thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
+	const storedRows = ({ table, values }) => {
+		const cols = [...new Set(values.flatMap(Object.keys))]
+		const cell = (v) => (v === undefined ? "" : v === null ? "<em>null</em>" : esc(typeof v === "object" ? JSON.stringify(v) : v))
+		return grid(cols, values.map((v) => cols.map((c) => cell(v[c]))), " data-rows", `<caption><a href="./index.html#${esc(table)}">${esc(table)}</a></caption>`)
+	}
+	const step = (s) =>
+		`<li>${s.title ? `<h4>${esc(s.title)}</h4>` : ""}${s.code ? `<pre class="ex-code" tabindex="0"><code>${esc(s.code)}</code></pre>` : ""}${s.rows ? storedRows(s.rows) : ""}${
+			s.list ? `<ul>${s.list.map((x) => `<li>${prose(x)}</li>`).join("")}</ul>` : ""
+		}${s.grid ? grid(s.grid.head, s.grid.body.map((r) => r.map(prose))) : ""}${s.text ? `<p>${prose(s.text)}</p>` : ""}</li>`
+	const cards = examples.items.map((e) => {
+		const list = e.steps.length > 1 ? "ol" : "ul"
+		return {
+			anchor: `example:${e.id}`,
+			title: e.title,
+			status: TONE_STATUS[e.tone],
+			pill: e.result,
+			body: `<p>${prose(e.summary)}</p>
+<${list} class="ex-steps">${e.steps.map(step).join("\n")}</${list}>
+${cardLinks("Decisions", (e.decisions ?? []).map((id) => [`./decisions.html#decision:${id}`, decisionTitles.get(id) ?? id]))}
+${tableLinks(e.tables)}`
+		}
+	})
+	return renderCardPage(ctx, { page: "examples", title: "Examples", intro: examples.intro, note: examples.note, noun: "examples", groups: [{ cards }] })
+}
+
 function normalizeProposalDocs(proposals) {
 	if (!proposals) return []
 	const docs = Array.isArray(proposals) ? proposals : [proposals]
@@ -845,12 +964,19 @@ function normalizeProposalDocs(proposals) {
 	return out
 }
 
-export function renderSite({ schema, editorial, diff = null, proposals = null, lifecycles = null, editorialDir, lifecyclesDir, outDir }) {
+export function renderSite({ schema, editorial, diff = null, proposals = null, lifecycles = null, decisions = null, examples = null, editorialDir, lifecyclesDir, outDir }) {
 	assertValid("schema", schema, "schema.json")
 	assertValid("editorial", editorial, "editorial.json")
 	if (diff) assertValid("diff", diff, "diff.json")
 	const proposalSources = normalizeProposalDocs(proposals)
 	if (lifecycles) assertValid("lifecycles", lifecycles, "lifecycles.json")
+	if (decisions) assertValid("decisions", decisions, "decisions.json")
+	if (examples) assertValid("examples", examples, "examples.json")
+	for (const [data, file] of [[decisions, "decisions.html"], [examples, "examples.html"]]) {
+		if (data && editorial.extraPages?.some((p) => p.href.replace(/^\.\//, "") === file)) {
+			throw new Error(`${file} is generated; remove it from editorial.extraPages`)
+		}
+	}
 
 	// Prepare combined table map (live tables + any removed tables from diff)
 	const allTables = [...schema.tables]
@@ -942,6 +1068,8 @@ export function renderSite({ schema, editorial, diff = null, proposals = null, l
 		changeSources,
 		hasChanges,
 		hasLifecycles: Boolean(lifecycles),
+		decisions,
+		examples,
 		allTables,
 		tableMap,
 		notes: editorial.tables,
@@ -1177,13 +1305,32 @@ ${calloutsHtml.join("\n")}
 		)
 	}
 
+	const writeCardPage = (file, title, intro, body, statusView) =>
+		writeFileSync(
+			join(outDir, file),
+			renderPageShell({
+				title: `${editorial.title} · ${title}`,
+				description: intro ?? `${title} for ${editorial.title}.`,
+				docId: editorial.docId,
+				docTitle: editorial.title,
+				hasDiff: false,
+				statusView,
+				body
+			})
+		)
+	if (decisions) {
+		const { view, body } = renderDecisionsPage(ctx)
+		writeCardPage("decisions.html", "Decisions", decisions.intro, body, view)
+	}
+	if (examples) writeCardPage("examples.html", "Examples", examples.intro, renderExamplesPage(ctx))
+
 	for (const asset of ["styles.css", "app.js", "inter-latin-wght-normal.woff2"]) {
 		copyFileSync(join(ASSETS_DIR, asset), join(outDir, asset))
 	}
 }
 
 function parseArgs(argv) {
-	const opts = { schema: null, editorial: null, diff: null, proposals: [], lifecycles: null, out: null }
+	const opts = { schema: null, editorial: null, diff: null, proposals: [], lifecycles: null, decisions: null, examples: null, out: null }
 	for (let i = 0; i < argv.length; i++) {
 		const a = argv[i]
 		if (a === "--schema") opts.schema = argv[++i]
@@ -1191,10 +1338,12 @@ function parseArgs(argv) {
 		else if (a === "--diff") opts.diff = argv[++i]
 		else if (a === "--proposals") opts.proposals.push(argv[++i])
 		else if (a === "--lifecycles") opts.lifecycles = argv[++i]
+		else if (a === "--decisions") opts.decisions = argv[++i]
+		else if (a === "--examples") opts.examples = argv[++i]
 		else if (a === "--out") opts.out = argv[++i]
 		else if (a === "-h" || a === "--help") {
 			console.log(
-				"Usage: node render.mjs --schema <schema.json> --editorial <editorial.json> [--diff <diff.json>] [--proposals <proposals.json> ...] [--lifecycles <lifecycles.json>] --out <site-dir>"
+				"Usage: node render.mjs --schema <schema.json> --editorial <editorial.json> [--diff <diff.json>] [--proposals <proposals.json> ...] [--lifecycles <lifecycles.json>] [--decisions <decisions.json>] [--examples <examples.json>] --out <site-dir>"
 			)
 			process.exit(0)
 		} else {
@@ -1212,15 +1361,19 @@ if (isMain(import.meta.url)) {
 	const diff = opts.diff ? JSON.parse(readFileSync(opts.diff, "utf8")) : null
 	const proposals = opts.proposals.length ? opts.proposals.map((p) => JSON.parse(readFileSync(p, "utf8"))) : null
 	const lifecycles = opts.lifecycles ? JSON.parse(readFileSync(opts.lifecycles, "utf8")) : null
+	const decisions = opts.decisions ? JSON.parse(readFileSync(opts.decisions, "utf8")) : null
+	const examples = opts.examples ? JSON.parse(readFileSync(opts.examples, "utf8")) : null
 	renderSite({
 		schema,
 		editorial,
 		diff,
 		proposals,
 		lifecycles,
+		decisions,
+		examples,
 		editorialDir: dirname(resolve(opts.editorial)),
 		lifecyclesDir: opts.lifecycles ? dirname(resolve(opts.lifecycles)) : null,
 		outDir: resolve(opts.out)
 	})
-	console.log(`[render] built ${opts.out} (${lifecycles ? "index.html + lifecycles.html" : "index.html"})`)
+	console.log(`[render] built ${opts.out} (${["index", lifecycles && "lifecycles", decisions && "decisions", examples && "examples"].filter(Boolean).map((p) => `${p}.html`).join(" + ")})`)
 }
